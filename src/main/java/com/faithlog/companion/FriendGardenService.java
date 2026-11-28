@@ -2,7 +2,6 @@ package com.faithlog.companion;
 
 import com.faithlog.global.exception.BusinessException;
 import com.faithlog.global.exception.ErrorCode;
-import com.faithlog.points.PointWalletService;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -37,14 +36,12 @@ public class FriendGardenService {
     private final NamedParameterJdbcTemplate jdbc;
 
     private final CompanionInstanceService instances;
-    private final PointWalletService accounts;
     private final Clock clock;
 
     public FriendGardenService(NamedParameterJdbcTemplate jdbc, CompanionInstanceService instances,
-                               PointWalletService accounts, Clock clock) {
+                               Clock clock) {
         this.jdbc = jdbc;
         this.instances = instances;
-        this.accounts = accounts;
         this.clock = clock;
     }
 
@@ -116,7 +113,13 @@ public class FriendGardenService {
             throw new BusinessException(ErrorCode.GLOBAL_VALIDATION_FAILED);
         }
         requireMember(Map.of("campus", campus, "user", user));
-        accounts.lockAccount(owner);
+        // Match account-level write serialization while allowing entitlement
+        // foreign-key checks from another campus to take a key-share lock.
+        var owners = jdbc.queryForList("""
+            SELECT id FROM users WHERE id = :owner AND is_active AND deleted_at IS NULL
+            FOR NO KEY UPDATE
+            """, Map.of("owner", owner), Long.class);
+        if (owners.isEmpty()) throw new BusinessException(ErrorCode.COMPANION_FRIEND_GARDEN_NOT_FOUND);
         var params = Map.of("campus", campus, "user", user, "target", owner, "slot", slot);
         var animals = jdbc.query("""
             SELECT gp.instance_id FROM garden_placements gp
