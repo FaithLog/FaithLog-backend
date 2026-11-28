@@ -135,11 +135,40 @@ public class FriendGardenService {
             """, Map.of("helper", user, "date", date, "animal", animal));
         if (inserted == 0) throw new BusinessException(ErrorCode.COMPANION_FRIEND_HELP_LIMIT);
         instances.applyFriendHelp(owner, animal, CompanionGrowthPolicy.CareAction.valueOf(requestedAction), now);
+        var goal = Map.of("campus", campus, "week", weekStart(date), "helper", user,
+                          "target", WEEKLY_HELPER_GOAL);
+        // Serialize contributions for the campus before evaluating the threshold.
+        jdbc.queryForObject("SELECT id FROM campuses WHERE id = :campus FOR NO KEY UPDATE", goal, Long.class);
         jdbc.update("""
             INSERT INTO campus_garden_goal_contributions(campus_id, week_start, helper_id)
             VALUES (:campus, :week, :helper) ON CONFLICT DO NOTHING
-            """, Map.of("campus", campus, "week", weekStart(date), "helper", user));
+            """, goal);
+        Long participants = jdbc.queryForObject("""
+            SELECT count(*) FROM campus_garden_goal_contributions WHERE campus_id = :campus AND week_start = :week
+            """, goal, Long.class);
+        if (participants != null && participants >= WEEKLY_HELPER_GOAL) grantWeeklyRewards(goal);
         return new HelpResult(true);
+    }
+
+    private void grantWeeklyRewards(Map<String, ?> goal) {
+        jdbc.update("""
+            WITH awarded AS (
+                INSERT INTO garden_weekly_reward_claims(campus_id, week_start, user_id)
+                SELECT campus_id, week_start, helper_id FROM campus_garden_goal_contributions
+                WHERE campus_id = :campus AND week_start = :week ORDER BY helper_id
+                ON CONFLICT DO NOTHING RETURNING user_id
+            )
+            INSERT INTO companion_growth_shards(user_id,balance)
+            SELECT user_id, 1 FROM awarded ORDER BY user_id
+            ON CONFLICT (user_id) DO UPDATE SET balance = companion_growth_shards.balance + 1
+            """, goal);
+        jdbc.update("""
+            INSERT INTO garden_reward_items(user_id,item_id,item_kind)
+            SELECT u.id, 'community-background', 'BACKGROUND' FROM campus_members cm
+            JOIN users u ON u.id = cm.user_id AND u.is_active AND u.deleted_at IS NULL
+            WHERE cm.campus_id = :campus AND cm.status = 'ACTIVE' ORDER BY u.id
+            ON CONFLICT DO NOTHING
+            """, goal);
     }
 
     @Transactional(readOnly = true)

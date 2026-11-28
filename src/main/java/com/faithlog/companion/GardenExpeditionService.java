@@ -97,6 +97,13 @@ public class GardenExpeditionService {
                 """, Map.of("user", userId, "start", seasonStart));
             grantShards(userId, SEASON_REWARD);
         }
+        var rewardPrefix = "season-" + season.name().toLowerCase(java.util.Locale.ROOT);
+        jdbc.update("""
+            INSERT INTO garden_reward_items(user_id,item_id,item_kind)
+            VALUES (:user,:decoration,'DECORATION'), (:user,:background,'BACKGROUND')
+            ON CONFLICT DO NOTHING
+            """, Map.of("user", userId, "decoration", rewardPrefix + "-decoration",
+                        "background", rewardPrefix + "-background"));
         return snapshot(userId, read(userId), now);
     }
 
