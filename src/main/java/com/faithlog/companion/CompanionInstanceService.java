@@ -54,6 +54,11 @@ public class CompanionInstanceService {
             this(instanceId, designId, level, growthXp, totalEarnedXp, careDays, stats, lastCaredAt,
                     version, nextEvolution, canEvolve, dormant, null, null);
         }
+        private View withBondProgress(int progress) {
+            return new View(instanceId, designId, level, growthXp, totalEarnedXp, careDays, stats,
+                    lastCaredAt, version, nextEvolution, canEvolve, dormant, progress, nickname);
+        }
+
         private View withDormancy() {
             return new View(instanceId,designId,level,growthXp,totalEarnedXp,careDays,
                     stats,lastCaredAt,version,nextEvolution,false,true,affectionPeak,nickname);
@@ -124,7 +129,7 @@ public class CompanionInstanceService {
                         state.experience().growthState(state.care(),careDays));
         return new View(row.id(),row.designId(),xp.level(),xp.growthXp(),xp.totalEarnedXp(),
                 careDays,stats,state.care().lastCaredAt(),version,evolution,
-                evolution != null && evolution.canEvolve(),false,Math.max(row.affectionPeak(),meters.affection()),row.nickname());
+                evolution != null && evolution.canEvolve(),false,row.affectionPeak(),row.nickname());
     }
 
     /** Active account check without the user-row FOR UPDATE lock used by the economy. */
@@ -408,6 +413,18 @@ public class CompanionInstanceService {
         var result = new CompanionExperienceDecayPolicy.Result(
                 xp,cared,afterCare.lostXp());
         View response = view(row,result,days,row.version()+1);
+        int bondGain = switch (action) {
+            case FEED -> 4;
+            case PET -> 22;
+            case PLAY -> 7;
+            default -> 0;
+        };
+        if (bondGain > 0 && row.affectionPeak() < 100 && !row.designId().equals("jesus:miracle")) {
+            int progress = Math.min(100, row.affectionPeak() + bondGain);
+            jdbc.update("UPDATE companion_instances SET affection_peak=:progress WHERE id=:id AND user_id=:user",
+                    Map.of("progress", progress, "id", id, "user", user));
+            response = response.withBondProgress(progress);
+        }
         record(user,id,key,fingerprint,"CARE",now,response);
         return response;
     }

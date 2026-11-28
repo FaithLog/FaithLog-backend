@@ -1412,7 +1412,7 @@ This file records user-approved project decisions so Codex does not rely on gues
 
 ### 2026-11-28 - Issue #320 Garden progression rewards
 
-- Approved: permanent animal-instance unlocks at affection 30 (nickname), 60 (unique reaction), and 90 (species decoration).
+- Approved: permanent animal-instance unlocks at affection 30 (nickname), 60 (unique reaction), and 90 (species decoration). Progress uses confirmed FEED/PET/PLAY care gains, including existing idempotency history. The live care meter retains its existing initial value.
 - Approved: each claimed weekly mission grants a snack, and each claimed monthly mission grants a crafting material. Quantities use the existing deduplicated mission ledger.
 - Approved: the weekly campus goal remains five unique helpers. Each contribution to an achieved goal earns one growth shard per campus/week; active members earn the shared background entitlement.
 - Approved: claiming the existing three-expedition season milestone grants the current season's permanent decoration and background alongside the existing growth shard.

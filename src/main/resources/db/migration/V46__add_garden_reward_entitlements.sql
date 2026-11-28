@@ -1,6 +1,14 @@
 ALTER TABLE companion_instances ADD COLUMN affection_peak INTEGER NOT NULL DEFAULT 0 CHECK (affection_peak BETWEEN 0 AND 100);
 ALTER TABLE companion_instances ADD COLUMN nickname VARCHAR(32);
-UPDATE companion_instances SET affection_peak = affection;
+-- The live affection meter starts full. Unlock progress comes only from
+-- completed care actions, including the existing deduplicated operation history.
+UPDATE companion_instances ci SET affection_peak = history.earned
+FROM (
+    SELECT instance_id, LEAST(100, SUM(CASE split_part(request_fingerprint, ':', 2)
+        WHEN 'FEED' THEN 4 WHEN 'PET' THEN 22 WHEN 'PLAY' THEN 7 ELSE 0 END))::INTEGER AS earned
+    FROM companion_instance_operations WHERE kind = 'CARE' GROUP BY instance_id
+) history
+WHERE ci.id = history.instance_id;
 
 CREATE TABLE garden_reward_items (
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -25,11 +33,6 @@ ALTER TABLE garden_weekly_reward_claims ENABLE ROW LEVEL SECURITY;
 
 CREATE FUNCTION preserve_companion_affection_peak() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF TG_OP = 'UPDATE' THEN
-        NEW.affection_peak := GREATEST(OLD.affection_peak, NEW.affection);
-    ELSE
-        NEW.affection_peak := NEW.affection;
-    END IF;
     IF NEW.affection_peak >= 90 AND NEW.design_id <> 'jesus:miracle' THEN
         INSERT INTO garden_reward_items (user_id, item_id, item_kind)
         VALUES (NEW.user_id, 'bond-' || split_part(NEW.design_id, ':', 1), 'DECORATION')
@@ -43,7 +46,7 @@ SELECT DISTINCT user_id, 'bond-' || split_part(design_id, ':', 1), 'DECORATION'
 FROM companion_instances WHERE affection_peak >= 90 AND design_id <> 'jesus:miracle'
 ON CONFLICT DO NOTHING;
 CREATE TRIGGER preserve_companion_affection_peak
-BEFORE INSERT OR UPDATE OF affection ON companion_instances FOR EACH ROW
+AFTER UPDATE OF affection_peak ON companion_instances FOR EACH ROW
 EXECUTE FUNCTION preserve_companion_affection_peak();
 
 INSERT INTO garden_reward_items (user_id, item_id, item_kind)

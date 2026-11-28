@@ -45,7 +45,11 @@ class CompanionPostgresQaTest {
   long owner = account();
   jdbc.update("INSERT INTO user_companions(user_id,design_id,quantity,acquired_at) VALUES (?,'david-lamb:base',1,now())", owner);
   UUID id = instances.list(owner, 0, 5).getFirst().instanceId();
-  jdbc.update("UPDATE companion_instances SET affection=90 WHERE id=?", id);
+  assertThat(instances.list(owner, 0, 5).getFirst().affectionPeak()).isZero();
+  var first = instances.care(owner, id, "bond-care", new CompanionInstanceService.CareRequest("PET", 0));
+  assertThat(first.affectionPeak()).isEqualTo(22);
+  assertThat(instances.care(owner, id, "bond-care", new CompanionInstanceService.CareRequest("PET", 0)).affectionPeak()).isEqualTo(22);
+  jdbc.update("UPDATE companion_instances SET affection_peak=90 WHERE id=?", id);
   jdbc.update("UPDATE companion_instances SET affection=20 WHERE id=?", id);
   assertThat(instances.list(owner, 0, 5).getFirst().affectionPeak()).isEqualTo(90);
   assertThat(jdbc.queryForList("SELECT item_id FROM garden_reward_items WHERE user_id=?", String.class, owner))
