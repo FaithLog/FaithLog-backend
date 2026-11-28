@@ -47,10 +47,16 @@ public class CompanionInstanceService {
     public record View(UUID instanceId, String designId, int level, long growthXp,
                        long totalEarnedXp, int careDays, Stats stats, Instant lastCaredAt,
                        long version, CompanionGrowthPolicy.Evaluation nextEvolution,
-                       boolean canEvolve, boolean dormant) {
+                       boolean canEvolve, boolean dormant, Integer affectionPeak, String nickname) {
+        public View(UUID instanceId, String designId, int level, long growthXp, long totalEarnedXp,
+                    int careDays, Stats stats, Instant lastCaredAt, long version,
+                    CompanionGrowthPolicy.Evaluation nextEvolution, boolean canEvolve, boolean dormant) {
+            this(instanceId, designId, level, growthXp, totalEarnedXp, careDays, stats, lastCaredAt,
+                    version, nextEvolution, canEvolve, dormant, null, null);
+        }
         private View withDormancy() {
             return new View(instanceId,designId,level,growthXp,totalEarnedXp,careDays,
-                    stats,lastCaredAt,version,nextEvolution,false,true);
+                    stats,lastCaredAt,version,nextEvolution,false,true,affectionPeak,nickname);
         }
     }
     public record CareRequest(String action, long expectedVersion) {}
@@ -60,7 +66,7 @@ public class CompanionInstanceService {
                        int careDays, int satiety, int cleanliness, int joy, int affection,
                        int health, Instant lastEvaluatedAt, Instant lastCaredAt,
                        long elapsedHours, long xpDecayDays, LocalDate lastCareDate, LocalDate dailyXpDate,
-                       int dailyXpEarned, long version) {
+                       int dailyXpEarned, long version, int affectionPeak, String nickname) {
         private CompanionExperienceDecayPolicy.Experience experience() {
             return new CompanionExperienceDecayPolicy.Experience(
                     level, growthXp, totalEarnedXp, lastEvaluatedAt, lastCaredAt,
@@ -85,7 +91,7 @@ public class CompanionInstanceService {
                 rs.getLong("xp_decay_days"),
                 careDate == null ? null : careDate.toLocalDate(),
                 dailyDate == null ? null : dailyDate.toLocalDate(),
-                rs.getInt("daily_xp_earned"), rs.getLong("version"));
+                rs.getInt("daily_xp_earned"), rs.getLong("version"), rs.getInt("affection_peak"), rs.getString("nickname"));
     }
 
     private BusinessException invalid() {
@@ -118,7 +124,7 @@ public class CompanionInstanceService {
                         state.experience().growthState(state.care(),careDays));
         return new View(row.id(),row.designId(),xp.level(),xp.growthXp(),xp.totalEarnedXp(),
                 careDays,stats,state.care().lastCaredAt(),version,evolution,
-                evolution != null && evolution.canEvolve(),false);
+                evolution != null && evolution.canEvolve(),false,Math.max(row.affectionPeak(),meters.affection()),row.nickname());
     }
 
     /** Active account check without the user-row FOR UPDATE lock used by the economy. */
