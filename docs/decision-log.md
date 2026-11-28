@@ -1408,3 +1408,11 @@ This file records user-approved project decisions so Codex does not rely on gues
 - 사용자 요청: 미션 포인트 수령과 다른 API의 여러 병목을 찾아 개선한다.
 - API/권한/트랜잭션 정책을 유지하면서 원장·근거·댓글 작성자 조회를 묶고, 내 청구 목록 합계를 DB에서 집계한다. 프론트 #327은 수령/정원 저장 뒤 전체 재조회를 제거한다.
 - 인프라 사양/스키마/인덱스/의존성/월간 청구 규칙은 변경하지 않는다. 성능 수치는 검증된 호출·쿼리 횟수만 기록한다.
+
+
+### 2026-11-28 - Issue #320 Garden progression rewards
+
+- Approved: permanent animal-instance unlocks at affection 30 (nickname), 60 (unique reaction), and 90 (species decoration).
+- Approved: each claimed weekly mission grants a snack, and each claimed monthly mission grants a crafting material. Quantities use the existing deduplicated mission ledger.
+- Approved: the weekly campus goal remains five unique helpers. Each contribution to an achieved goal earns one growth shard per campus/week; active members earn the shared background entitlement.
+- Approved: claiming the existing three-expedition season milestone grants the current season's permanent decoration and background alongside the existing growth shard.
