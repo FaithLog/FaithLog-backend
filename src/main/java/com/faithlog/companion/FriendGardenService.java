@@ -2,7 +2,6 @@ package com.faithlog.companion;
 
 import com.faithlog.global.exception.BusinessException;
 import com.faithlog.global.exception.ErrorCode;
-import com.faithlog.points.PointWalletService;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -37,14 +36,12 @@ public class FriendGardenService {
     private final NamedParameterJdbcTemplate jdbc;
 
     private final CompanionInstanceService instances;
-    private final PointWalletService accounts;
     private final Clock clock;
 
     public FriendGardenService(NamedParameterJdbcTemplate jdbc, CompanionInstanceService instances,
-                               PointWalletService accounts, Clock clock) {
+                               Clock clock) {
         this.jdbc = jdbc;
         this.instances = instances;
-        this.accounts = accounts;
         this.clock = clock;
     }
 
@@ -116,7 +113,13 @@ public class FriendGardenService {
             throw new BusinessException(ErrorCode.GLOBAL_VALIDATION_FAILED);
         }
         requireMember(Map.of("campus", campus, "user", user));
-        accounts.lockAccount(owner);
+        // Match account-level write serialization while allowing entitlement
+        // foreign-key checks from another campus to take a key-share lock.
+        var owners = jdbc.queryForList("""
+            SELECT id FROM users WHERE id = :owner AND is_active AND deleted_at IS NULL
+            FOR NO KEY UPDATE
+            """, Map.of("owner", owner), Long.class);
+        if (owners.isEmpty()) throw new BusinessException(ErrorCode.COMPANION_FRIEND_GARDEN_NOT_FOUND);
         var params = Map.of("campus", campus, "user", user, "target", owner, "slot", slot);
         var animals = jdbc.query("""
             SELECT gp.instance_id FROM garden_placements gp
@@ -135,11 +138,40 @@ public class FriendGardenService {
             """, Map.of("helper", user, "date", date, "animal", animal));
         if (inserted == 0) throw new BusinessException(ErrorCode.COMPANION_FRIEND_HELP_LIMIT);
         instances.applyFriendHelp(owner, animal, CompanionGrowthPolicy.CareAction.valueOf(requestedAction), now);
+        var goal = Map.of("campus", campus, "week", weekStart(date), "helper", user,
+                          "target", WEEKLY_HELPER_GOAL);
+        // Serialize contributions for the campus before evaluating the threshold.
+        jdbc.queryForObject("SELECT id FROM campuses WHERE id = :campus FOR NO KEY UPDATE", goal, Long.class);
         jdbc.update("""
             INSERT INTO campus_garden_goal_contributions(campus_id, week_start, helper_id)
             VALUES (:campus, :week, :helper) ON CONFLICT DO NOTHING
-            """, Map.of("campus", campus, "week", weekStart(date), "helper", user));
+            """, goal);
+        Long participants = jdbc.queryForObject("""
+            SELECT count(*) FROM campus_garden_goal_contributions WHERE campus_id = :campus AND week_start = :week
+            """, goal, Long.class);
+        if (participants != null && participants >= WEEKLY_HELPER_GOAL) grantWeeklyRewards(goal);
         return new HelpResult(true);
+    }
+
+    private void grantWeeklyRewards(Map<String, ?> goal) {
+        jdbc.update("""
+            WITH awarded AS (
+                INSERT INTO garden_weekly_reward_claims(campus_id, week_start, user_id)
+                SELECT campus_id, week_start, helper_id FROM campus_garden_goal_contributions
+                WHERE campus_id = :campus AND week_start = :week ORDER BY helper_id
+                ON CONFLICT DO NOTHING RETURNING user_id
+            )
+            INSERT INTO companion_growth_shards(user_id,balance)
+            SELECT user_id, 1 FROM awarded ORDER BY user_id
+            ON CONFLICT (user_id) DO UPDATE SET balance = companion_growth_shards.balance + 1
+            """, goal);
+        jdbc.update("""
+            INSERT INTO garden_reward_items(user_id,item_id,item_kind)
+            SELECT u.id, 'community-background', 'BACKGROUND' FROM campus_members cm
+            JOIN users u ON u.id = cm.user_id AND u.is_active AND u.deleted_at IS NULL
+            WHERE cm.campus_id = :campus AND cm.status = 'ACTIVE' ORDER BY u.id
+            ON CONFLICT DO NOTHING
+            """, goal);
     }
 
     @Transactional(readOnly = true)

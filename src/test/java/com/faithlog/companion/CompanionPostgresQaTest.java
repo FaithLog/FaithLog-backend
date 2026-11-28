@@ -40,6 +40,21 @@ class CompanionPostgresQaTest {
  @Autowired CompanionInstanceOperationArchiveService operationArchive;
  @Autowired UserRepository users;@Autowired PointWalletService wallet;@Autowired CompanionEconomyService economy;@Autowired CompanionInstanceService instances;@Autowired GardenService gardens;@Autowired CompanionCatalogService catalog;@Autowired JdbcTemplate jdbc;@Autowired PlatformTransactionManager tx;
  @Autowired GardenExpeditionService expeditions;
+
+ @Test void gardenBondRetainsPeakAndGrantsOneDecoration() {
+  long owner = account();
+  jdbc.update("INSERT INTO user_companions(user_id,design_id,quantity,acquired_at) VALUES (?,'david-lamb:base',1,now())", owner);
+  UUID id = instances.list(owner, 0, 5).getFirst().instanceId();
+  assertThat(instances.list(owner, 0, 5).getFirst().affectionPeak()).isZero();
+  var first = instances.care(owner, id, "bond-care", new CompanionInstanceService.CareRequest("PET", 0));
+  assertThat(first.affectionPeak()).isEqualTo(22);
+  assertThat(instances.care(owner, id, "bond-care", new CompanionInstanceService.CareRequest("PET", 0)).affectionPeak()).isEqualTo(22);
+  jdbc.update("UPDATE companion_instances SET affection_peak=90 WHERE id=?", id);
+  jdbc.update("UPDATE companion_instances SET affection=20 WHERE id=?", id);
+  assertThat(instances.list(owner, 0, 5).getFirst().affectionPeak()).isEqualTo(90);
+  assertThat(jdbc.queryForList("SELECT item_id FROM garden_reward_items WHERE user_id=?", String.class, owner))
+      .containsExactly("bond-david-lamb");
+ }
  @Autowired GardenCareReminderService reminders;
 
  @Test void gardenCareRemindersDefaultOffAndKeepAccountPreferencesSeparate() {
@@ -132,6 +147,9 @@ class CompanionPostgresQaTest {
   assertThat(expeditions.claimSeason(owner, season.startsOn()).season().claimed()).isTrue();
   assertThat(jdbc.queryForObject("SELECT balance FROM companion_growth_shards WHERE user_id=?", Long.class, owner))
       .isEqualTo(2L);
+  var prefix = "season-" + season.name().toLowerCase(java.util.Locale.ROOT);
+  assertThat(jdbc.queryForList("SELECT item_id FROM garden_reward_items WHERE user_id=? ORDER BY item_id", String.class, owner))
+      .containsExactly(prefix + "-background", prefix + "-decoration");
   var next = expeditions.start(owner, animal);
   assertThat(next.id()).isNotEqualTo(started.id());
   assertThatThrownBy(() -> expeditions.claim(owner, started.id()))
@@ -139,6 +157,41 @@ class CompanionPostgresQaTest {
  }
 
  @Autowired FriendGardenService friendGardens;
+
+ @Test void campusGardenGoalGrantsShardsToContributorsAndBackgroundToActiveMembers() {
+  long owner = account();
+  long visitor = account();
+  long nextVisitor = account();
+  long campus = jdbc.queryForObject("""
+      INSERT INTO campuses(name, invite_code, created_at, updated_at)
+      VALUES ('Weekly reward QA', ?, now(), now()) RETURNING id
+      """, Long.class, UUID.randomUUID().toString());
+  var prior = List.of(account(), account(), account(), account());
+  var members = new ArrayList<>(prior);
+  members.addAll(List.of(owner, visitor, nextVisitor));
+  for (long member : members) {
+   jdbc.update("INSERT INTO campus_members(campus_id,user_id,joined_at,created_at,updated_at) VALUES (?,?,now(),now(),now())", campus, member);
+  }
+  var week = friendGardens.weeklyGoal(campus, visitor).startsOn();
+  for (long member : prior) {
+   jdbc.update("INSERT INTO campus_garden_goal_contributions(campus_id,week_start,helper_id) VALUES (?,?,?)", campus, week, member);
+  }
+  jdbc.update("INSERT INTO user_companions(user_id,design_id,quantity,acquired_at) VALUES (?,'david-lamb:base',2,now())", owner);
+  var animals = instances.list(owner, 0, 5);
+  gardens.save(owner, new GardenUpdate(0, null, List.of(
+      new GardenUpdate.Placement(1, "david-lamb:base", .2, .4, animals.get(0).instanceId()),
+      new GardenUpdate.Placement(2, "david-lamb:base", .7, .4, animals.get(1).instanceId())), GardenUpdate.INSTANCE_PROTOCOL));
+  jdbc.update("UPDATE companion_instances SET satiety=40 WHERE user_id=?", owner);
+  friendGardens.visibility(campus, owner, true);
+  assertThat(friendGardens.help(campus, visitor, owner, 1, "FEED").helped()).isTrue();
+  assertThat(friendGardens.help(campus, nextVisitor, owner, 2, "FEED").helped()).isTrue();
+  for (long member : List.of(prior.getFirst(), visitor, nextVisitor)) {
+   assertThat(jdbc.queryForObject("SELECT balance FROM companion_growth_shards WHERE user_id=?", Long.class, member)).isEqualTo(1L);
+  }
+  assertThat(jdbc.queryForList("SELECT item_id FROM garden_reward_items WHERE user_id=?", String.class, owner))
+      .containsExactly("community-background");
+  assertThat(jdbc.queryForObject("SELECT count(*) FROM garden_weekly_reward_claims WHERE campus_id=?", Long.class, campus)).isEqualTo(6L);
+ }
 
  @Test void friendGardenVisibilityFollowsActiveCampusMembershipAndOptIn() {
   Long visitor = account();
