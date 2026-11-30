@@ -57,24 +57,28 @@ public class CalendarDailyRewardService {
   var rows=rewards.findByCampusIdAndUserIdAndRecordDate(campusId,userId,date);
   LocalDate monday=date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
   DevotionDailyCheck current=weeks.findByCampusIdAndUserIdAndWeekStartDate(campusId,userId,monday).flatMap(week -> checks.findByWeeklyRecordIdAndRecordDate(week.id(),date)).orElse(null);
-  var claimed=EnumSet.noneOf(DailyMission.class);
+  var awardedPoints=new HashMap<String,Integer>();
   var missionKeys=Arrays.stream(DailyMission.values()).map(mission->"daily:"+date+":"+mission.name()).toList();
-  var claimedKeys=new HashSet<>(pointTransactions.findBusinessKeysByUserIdAndBusinessKeyIn(userId,missionKeys));
-  for(var mission:DailyMission.values())if(claimedKeys.contains("daily:"+date+":"+mission.name()))claimed.add(mission);
-  if (claim!=null && !claimed.contains(claim)) {
+  for(var transaction:pointTransactions.findByUserIdAndBusinessKeyIn(userId,missionKeys)) {
+   awardedPoints.put(transaction.businessKey(),Math.toIntExact(transaction.delta()));
+  }
+  if (claim!=null && !awardedPoints.containsKey("daily:"+date+":"+claim.name())) {
    if (!claim.checked(current)) throw new BusinessException(ErrorCode.DEVOTION_MISSION_NOT_READY);
    var reward=rows.stream().filter(r -> r.mission()==claim).findFirst()
      .orElseGet(() -> new CalendarDailyReward(campusId,userId,date,claim));
    reward.recordSave(true);
    reward.claim(now,true);
    rewards.saveAndFlush(reward);
-   pointWallet.settle(userId,30,"daily:"+date+":"+claim.name());
-   claimed.add(claim);
+   String businessKey="daily:"+date+":"+claim.name();
+   pointWallet.settle(userId,reward.points(),businessKey);
+   awardedPoints.put(businessKey,reward.points());
   }
   var items=Arrays.stream(DailyMission.values()).map(mission -> {
    var reward=rows.stream().filter(r -> r.mission()==mission).findFirst().orElse(null);
-   String status=claimed.contains(mission) || reward!=null && reward.claimedAt()!=null ? "CLAIMED" : mission.checked(current) ? "READY" : "INCOMPLETE";
-   return new DailyMissionResult.Item(mission,status,30);
+   Integer points=awardedPoints.get("daily:"+date+":"+mission.name());
+   if (points==null && reward!=null && reward.claimedAt()!=null) points=reward.points();
+   String status=points!=null ? "CLAIMED" : mission.checked(current) ? "READY" : "INCOMPLETE";
+   return new DailyMissionResult.Item(mission,status,points!=null ? points : mission.points());
   }).toList();
   return new DailyMissionResult(date,now,rewards.totalAwarded(campusId,userId),items);
  }
