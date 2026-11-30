@@ -15,7 +15,7 @@ class CalendarDailyRewardTest {
   assertThat(reward.ready(false)).isFalse();
   assertThat(reward.ready(true)).isTrue();
   reward.claim(Instant.parse("2026-11-10T22:00:00Z"), true);
-  assertThat(reward.points()).isEqualTo(30);
+  assertThat(reward.points()).isEqualTo(50);
   reward.recordSave(false);
   reward.recordSave(true);
   reward.claim(Instant.parse("2026-11-10T23:00:00Z"), true);

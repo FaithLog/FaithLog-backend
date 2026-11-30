@@ -3545,7 +3545,7 @@ include::{snippets}/media-access-urls/response-fields.adoc[]
 
 == Calendar Daily Missions
 
-한국 시간 오늘 기록을 캘린더 일별 저장 API로 성공적으로 저장한 뒤 큐티·기도·말씀 각각 30P를 하루 한 번 수령한다.
+한국 시간 오늘 기록을 캘린더 일별 저장 API로 성공적으로 저장한 뒤 큐티 50P, 기도 50P, 말씀 읽기 100P를 각각 하루 한 번 수령한다.
 주간 저장은 캘린더 저장 근거를 만들지 않는다. 응답의 totalAwardedPoints는 이 일간 보상 원장의 누적 적립액이며, 뽑기·판매를 정산한 지갑 잔액이 아니다.
 미션은 QUIET_TIME / PRAYER / BIBLE, 상태는 INCOMPLETE / READY / CLAIMED다. 서버가 날짜와 포인트를 결정하며 클라이언트는 날짜·금액을 지정하지 않는다.
 
@@ -3578,7 +3578,7 @@ GET `/api/v1/companions/me/inventory`: filter=OWNED/DUPLICATES/ALL/UNEQUIPPED, s
 GET/PUT `/api/v1/companions/me/garden`: version,backgroundId,placements. 최대5마리이며 slot/designId 중복 금지, x/y는0~1. 미소유 자산403, 이전 버전409. backgroundId=null은 별도 보유 배경을 적용하지 않은 기본 상태다.
 POST `/api/v1/companions/me/sales`: Idempotency-Key와 designId/quantity를 전달한다. 마지막1마리는 남겨두며 가격은 서버가 결정한다. 소유권·수량·잔액 변경과 원장 및 결과 저장은 단일 transaction이다.
 
-=== 일간 출석 상태와 10P 수령
+=== 일간 출석 상태와 50P 수령
 한국 시간 기준 계정당 하루 한 번 지급한다. 날짜·금액을 클라이언트에서 받지 않는다. 재요청은 추가 적립하지 않으며 현재 잔액을 반환한다.
 include::{snippets}/points-attendance/http-request.adoc[]
 include::{snippets}/points-attendance/http-response.adoc[]
@@ -3596,11 +3596,12 @@ include::{snippets}/companions-draw-history/http-response.adoc[]
 [cols="2,1,3"]
 |===
 |mission |포인트 |근거
-|WEEKLY_SUBMISSION |100 |이번 주 경건 최종 제출
-|WEEKLY_VOTE |50 |이번 주 최초 생성된 유효 투표 응답
-|WEEKLY_NO_PENALTY |50 |전주 제출 완료 및 경건 벌금 없음
-|MONTHLY_NO_PENALTY |200 |확정 가능한 직전 월의 모든 대상 주 제출 및 경건 벌금 없음
-|MONTHLY_ALL_SUBMISSIONS |300 |확정 가능한 직전 월의 모든 대상 주 최종 제출
+|WEEKLY_SUBMISSION |200 |이번 주 경건 최종 제출
+|WEEKLY_VOTE |100 |이번 주 최초 생성된 유효 투표 응답
+|WEEKLY_NO_PENALTY |300 |전주 제출 완료 및 경건 벌금 없음
+|WEEKLY_PRAYER_TOPIC |100 |이번 주 기도제목 작성
+|MONTHLY_NO_PENALTY |2000 |확정 가능한 직전 월의 모든 대상 주 제출 및 경건 벌금 없음
+|MONTHLY_ALL_SUBMISSIONS |500 |확정 가능한 직전 월의 모든 대상 주 최종 제출
 |===
 
 한국 시간 월요일을 주의 시작으로 사용한다. 월간 대상 주는 월요일이 해당 월에 속한 주이며 마지막 주가 다음 달까지 이어지면 그 주가 끝난 뒤 보상이 열린다. 응답의 periodStart/periodEnd는 보상 대상 기간, availableAt/expiresAt은 수령 가능 구간이다. 가장 최근 확정 가능한 월만 제공하며, 월 마지막 주 집계 중에는 그 이전에 확정된 월이 표시될 수 있다.
