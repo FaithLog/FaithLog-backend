@@ -339,9 +339,30 @@ class CompanionPostgresQaTest {
   assertThat(wallet.wallet(user).balance()).isEqualTo(1000);
  }
 
+ private String activePool() {
+  return new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc)
+    .queryForObject(ActiveCompanionPool.QUERY,java.util.Map.of("now",java.sql.Timestamp.from(java.time.Instant.now())),String.class);
+ }
+ @Test void winter_pool_opens_and_closes_at_seoul_midnight_with_exact_odds(){
+  var selector=new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc);
+  var dates=java.util.List.of("2026-11-30T14:59:59Z","2026-11-30T15:00:00Z",
+      "2027-02-28T14:59:59Z","2027-02-28T15:00:00Z");
+  assertThat(dates.stream().map(date -> selector.queryForObject(ActiveCompanionPool.QUERY,
+    java.util.Map.of("now",java.sql.Timestamp.from(java.time.Instant.parse(date))),String.class)))
+    .containsExactly("standard-v3","winter-2026","winter-2026","standard-v3");
+  assertThat(jdbc.queryForObject("SELECT sum(weight) FROM companion_pool_entries WHERE pool_version='winter-2026'",Long.class))
+    .isEqualTo(130000000L);
+  for (String id : java.util.List.of("winter-reindeer:unique","winter-owl:unique","legendary-cat:unique")) {
+   assertThat(jdbc.queryForObject("SELECT weight FROM companion_pool_entries WHERE pool_version='winter-2026' AND design_id=?",Integer.class,id))
+     .isEqualTo(1300000);
+  }
+  assertThat(jdbc.queryForObject("SELECT weight FROM companion_pool_entries WHERE pool_version='winter-2026' AND design_id='jesus:miracle'",Integer.class))
+    .isEqualTo(13000);
+ }
+
  @Test void draw_replay_sale_garden_and_conflict_are_consistent(){
   Long u=account();
-  var request=new CompanionEconomyService.DrawRequest("standard-v3",10);
+  var request=new CompanionEconomyService.DrawRequest(activePool(),10);
   var first=economy.draw(u,"draw1",request);assertThat(first.designIds()).hasSize(10);assertThat(first.balance()).isZero();
   assertThat(economy.draw(u,"draw1",request)).isEqualTo(first);
   assertThat(economy.drawHistory(u,0)).hasSize(1);
@@ -349,7 +370,7 @@ class CompanionPostgresQaTest {
   assertThat(economy.drawHistory(account(),0)).isEmpty();
   assertThat(economy.drawHistory(u,1)).isEmpty();
   assertThatThrownBy(()->economy.drawHistory(u,-1)).isInstanceOf(RuntimeException.class);
-  assertThatThrownBy(()->economy.draw(u,"draw1",new CompanionEconomyService.DrawRequest("standard-v3",1))).isInstanceOf(RuntimeException.class);
+  assertThatThrownBy(()->economy.draw(u,"draw1",new CompanionEconomyService.DrawRequest(activePool(),1))).isInstanceOf(RuntimeException.class);
   assertThat(jdbc.queryForObject("select sum(quantity) from user_companions where user_id=?",Long.class,u)).isEqualTo(10);
   String design=first.designIds().getFirst();var current=gardens.get(u);
   var placed=gardens.save(u,new GardenUpdate(current.version(),null,List.of(new GardenUpdate.Placement(1,design,.5,.5))));
@@ -365,11 +386,11 @@ class CompanionPostgresQaTest {
  }
  @Test void parallel_same_key_debits_once()throws Exception{
   Long u=account();var pool=Executors.newFixedThreadPool(2);
-  try{var gate=new CountDownLatch(1);Callable<CompanionEconomyService.Result> task=()->{gate.await();return economy.draw(u,"same-key",new CompanionEconomyService.DrawRequest("standard-v3",1));};var a=pool.submit(task);var b=pool.submit(task);gate.countDown();assertThat(a.get(30,TimeUnit.SECONDS)).isEqualTo(b.get(30,TimeUnit.SECONDS));assertThat(wallet.wallet(u).balance()).isEqualTo(900);}finally{pool.shutdownNow();}
+  try{var gate=new CountDownLatch(1);Callable<CompanionEconomyService.Result> task=()->{gate.await();return economy.draw(u,"same-key",new CompanionEconomyService.DrawRequest(activePool(),1));};var a=pool.submit(task);var b=pool.submit(task);gate.countDown();assertThat(a.get(30,TimeUnit.SECONDS)).isEqualTo(b.get(30,TimeUnit.SECONDS));assertThat(wallet.wallet(u).balance()).isEqualTo(900);}finally{pool.shutdownNow();}
  }
  @Test void outer_failure_rolls_back_wallet_inventory_and_operation(){
   Long u=account();wallet.settle(u,100,"qa-initial");
-  assertThatThrownBy(()->new TransactionTemplate(tx).executeWithoutResult(status->{economy.draw(u,"rollback",new CompanionEconomyService.DrawRequest("standard-v3",1));throw new IllegalStateException("rollback");})).isInstanceOf(IllegalStateException.class);
+  assertThatThrownBy(()->new TransactionTemplate(tx).executeWithoutResult(status->{economy.draw(u,"rollback",new CompanionEconomyService.DrawRequest(activePool(),1));throw new IllegalStateException("rollback");})).isInstanceOf(IllegalStateException.class);
   assertThat(wallet.wallet(u).balance()).isEqualTo(1100);
   assertThat(jdbc.queryForObject("select count(*) from companion_operations where user_id=?",Long.class,u)).isZero();
   assertThat(jdbc.queryForObject("select count(*) from user_companions where user_id=?",Long.class,u)).isZero();
@@ -413,7 +434,7 @@ class CompanionPostgresQaTest {
   String login=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/auth/login").contentType("application/json").content(json.writeValueAsString(Map.of("email",email,"password","1234")))).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andReturn().getResponse().getContentAsString();
   String token=json.readTree(login).path("data").path("accessToken").asText();
   mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/companions/catalog")).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized());
-  mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/companions/catalog").header("Authorization","Bearer "+token)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.length()").value(132)).andDo(org.springframework.restdocs.mockmvc.MockMvcRestDocumentation.document("companions-catalog"));
+  mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/companions/catalog").header("Authorization","Bearer "+token)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.length()").value(134)).andDo(org.springframework.restdocs.mockmvc.MockMvcRestDocumentation.document("companions-catalog"));
   mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/companions/me/inventory").param("sort","invalid").header("Authorization","Bearer "+token)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
   mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/points/me/attendance")).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized());
   mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/points/me/attendance").header("Authorization","Bearer "+token)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.balance").value(1050)).andDo(org.springframework.restdocs.mockmvc.MockMvcRestDocumentation.document("points-attendance-claim"));
@@ -422,7 +443,7 @@ class CompanionPostgresQaTest {
   mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/companions/sale-prices")).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized());
   mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/companions/sale-prices").header("Authorization","Bearer "+token)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.length()").value(6)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data[0].unitPrice").value(10)).andDo(org.springframework.restdocs.mockmvc.MockMvcRestDocumentation.document("companions-sale-prices"));
   wallet.settle(u,100,"http-initial");
-  String body="{\"poolVersion\":\"standard-v3\",\"count\":1}";
+  String body="{\"poolVersion\":\""+activePool()+"\",\"count\":1}";
   String first=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/companions/me/draws").header("Authorization","Bearer "+token).header("Idempotency-Key","http-draw").contentType("application/json").content(body)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andDo(org.springframework.restdocs.mockmvc.MockMvcRestDocumentation.document("companions-draw")).andReturn().getResponse().getContentAsString();
   String retry=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/companions/me/draws").header("Authorization","Bearer "+token).header("Idempotency-Key","http-draw").contentType("application/json").content(body)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andReturn().getResponse().getContentAsString();
   assertThat(json.readTree(first).path("data")).isEqualTo(json.readTree(retry).path("data"));

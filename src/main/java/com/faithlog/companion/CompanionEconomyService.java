@@ -27,8 +27,8 @@ public class CompanionEconomyService {
  @Transactional public Result draw(Long user,String key,DrawRequest request){
   key(key);if(request==null||request.count()!=1&&request.count()!=10||request.poolVersion()==null||!request.poolVersion().matches("[a-zA-Z0-9_-]{1,80}"))throw invalid();
   wallet.lockAccount(user);String fp=request.poolVersion()+":"+request.count();var old=replay(user,"DRAW",key,fp);if(old!=null)return old;
-  var p=new MapSqlParameterSource("pool",request.poolVersion());
-  var costs=jdbc.queryForList("SELECT unit_cost FROM companion_pool_versions WHERE pool_version=:pool AND active=true",p,Long.class);if(costs.isEmpty())throw invalid();
+  var p=new MapSqlParameterSource("pool",request.poolVersion()).addValue("now",java.sql.Timestamp.from(clock.instant()));
+  var costs=jdbc.queryForList("SELECT unit_cost FROM companion_pool_versions WHERE pool_version=:pool AND pool_version=("+ActiveCompanionPool.QUERY+")",p,Long.class);if(costs.isEmpty())throw invalid();
   long cost=Math.multiplyExact(costs.getFirst(),request.count());if(wallet.wallet(user).balance()<cost)throw new BusinessException(ErrorCode.COMPANION_INSUFFICIENT_POINTS);
   var entries=jdbc.query("SELECT design_id,weight FROM companion_pool_entries WHERE pool_version=:pool ORDER BY design_id",p,(rs,n)->new DrawPolicy.Entry(rs.getString("design_id"),rs.getInt("weight")));
   var policy=new DrawPolicy(entries);var results=new ArrayList<String>();for(int i=0;i<request.count();i++)results.add(policy.draw(random));
