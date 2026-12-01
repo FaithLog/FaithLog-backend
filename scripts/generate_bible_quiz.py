@@ -228,6 +228,19 @@ def verify(banks, books):
                     excerpt = excerpt.replace(marker, part['example'])
                 assert source['text'] == excerpt
 
+def apply_baptist_wording(banks):
+    for rows in banks.values():
+        for row in rows:
+            if '세례' not in row['source']['text']:
+                continue
+            row['excerpt'] = row['excerpt'].replace('세례', '침례')
+            row['explanation'] += ' 개역한글 원문에 나오는 ‘세례’는 이 퀴즈에서 침례교 용어인 ‘침례’로 표기합니다.'
+            if row['id'] == 'bible-krv-60-003-021':
+                row['explanation'] += (' 이 구절은 육체를 씻는 행위와 하나님을 향하는 선한 양심을 구별합니다. '
+                                       '침례교회는 침례를 구원의 조건이 아니라 신앙고백에 따른 의식으로 이해합니다.')
+            assert '세례' not in row['excerpt']
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
@@ -239,6 +252,7 @@ def main():
     books = json.loads(source.decode('utf-8-sig'))
     banks = generate(books)
     verify(banks, books)
+    apply_baptist_wording(banks)
     for level, rows in banks.items():
         path = DESTINATION / f'{level}.jsonl'
         data = ''.join(json.dumps(row, ensure_ascii=False, separators=(',', ':')) + '\n' for row in rows)
