@@ -119,7 +119,23 @@ def build_row(level, book, chapter, verse, text, matches, rng, ox_correct):
             row.update(prompt='강조된 단어가 성경 본문과 같으면 O, 다르면 X를 고르세요.',
                        excerpt=replace_words(text, [(match, '【' + (word if ox_correct else options[0]) + '】')]),
                        answer={'correct': ox_correct, 'word': word})
+    row['explanation'] = explain_answer(row)
     return row
+
+def explain_answer(row):
+    answer = row['answer']
+    if row['format'] == 'OX':
+        highlighted = row['excerpt'].split('【', 1)[1].split('】', 1)[0]
+        word = answer['word']
+        if answer['correct']:
+            return f'O. 강조된 단어 ‘{highlighted}’는 본문에 쓰인 단어와 같습니다.'
+        return f'X. 문제에는 ‘{highlighted}’가 들어갔지만, 본문에는 ‘{word}’가 쓰였습니다.'
+    if row['format'] == 'MULTIPLE_CHOICE':
+        choice = row['choices'][answer['optionIndex']]
+        return f'본문의 빈칸에 들어가는 말은 ‘{choice}’입니다. 아래 구절에서 그 말이 쓰인 문맥을 확인해 보세요.'
+    first, second = answer['parts']
+    return (f'본문에서 ①은 ‘{first["example"]}’, ②는 ‘{second["example"]}’입니다. '
+            '아래 구절에서 두 말이 쓰인 위치와 문맥을 확인해 보세요.')
 
 def generate(books):
     rng = random.Random(328)
@@ -185,14 +201,23 @@ def verify(banks, books):
             source = row['source']
             assert source['text'] == books[source['bookNumber'] - 1]['chapters'][source['chapter'] - 1][source['verse'] - 1]
             excerpt, answer = row['excerpt'], row['answer']
+            explanation = row['explanation']
+            assert explanation.strip()
             if level == 'easy':
                 assert (source['text'] == excerpt.replace('【', '').replace('】', '')) == answer['correct']
                 assert excerpt.count('【') == excerpt.count('】') == 1
+                assert explanation.startswith('O.' if answer['correct'] else 'X.')
+                assert f'‘{answer["word"]}’' in explanation
+                if not answer['correct']:
+                    assert f'‘{excerpt.split("【", 1)[1].split("】", 1)[0]}’' in explanation
             elif level == 'medium':
+                assert f'‘{row["choices"][answer["optionIndex"]]}’' in explanation
                 assert len(set(row['choices'])) == 4 and excerpt.count('[빈칸]') == 1
                 assert source['text'] == excerpt.replace('[빈칸]', row['choices'][answer['optionIndex']])
             else:
                 assert len(answer['parts']) == 2
+                for label, part in zip(('①', '②'), answer['parts']):
+                    assert f'{label}은 ‘{part["example"]}’' in explanation or f'{label}는 ‘{part["example"]}’' in explanation
                 for marker, part in zip(('[①]', '[②]'), answer['parts']):
                     assert excerpt.count(marker) == 1
                     for accepted in part['accepted']:
