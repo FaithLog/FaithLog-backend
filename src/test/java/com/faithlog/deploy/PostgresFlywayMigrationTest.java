@@ -80,7 +80,7 @@ class PostgresFlywayMigrationTest {
 		);
 		assertYearlyRecapSecurityAndIntegrity(jdbcUrl, username, password);
 		assertSixYearlyRecapQueriesShareOnePostgresSnapshot(jdbcUrl, username, password);
-		assertThat(flyway.info().current().getVersion()).isEqualTo(MigrationVersion.fromVersion("48"));
+		assertThat(flyway.info().current().getVersion()).isEqualTo(MigrationVersion.fromVersion("51"));
 		assertConstraintValidated(jdbcUrl, username, password, "calendar_daily_rewards", "ck_calendar_reward_claim");
 		assertTableExists(jdbcUrl, username, password, "garden_reward_items");
 		assertRowLevelSecurityEnabled(jdbcUrl, username, password, "garden_reward_items");
