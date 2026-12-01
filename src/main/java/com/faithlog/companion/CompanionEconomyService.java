@@ -125,7 +125,7 @@ public class CompanionEconomyService {
    case "UNCOMMON" -> 2;
    case "RARE" -> 4;
    case "EPIC" -> 8;
-   case "UNIQUE" -> 16;
+   case "UNIQUE", "LEGENDARY" -> 16;
    default -> throw new BusinessException(ErrorCode.COMPANION_INVALID_SHARD_EXCHANGE);
   };
   jdbc.update("UPDATE user_companions SET quantity=quantity-1 WHERE user_id=:user AND design_id=:design",params);
