@@ -349,17 +349,25 @@ class CompanionPostgresQaTest {
       "2027-02-28T14:59:59Z","2027-02-28T15:00:00Z");
   assertThat(dates.stream().map(date -> selector.queryForObject(ActiveCompanionPool.QUERY,
     java.util.Map.of("now",java.sql.Timestamp.from(java.time.Instant.parse(date))),String.class)))
-    .containsExactly("standard-v3","winter-2026","winter-2026","standard-v3");
-  assertThat(jdbc.queryForObject("SELECT sum(weight) FROM companion_pool_entries WHERE pool_version='winter-2026'",Long.class))
-    .isEqualTo(130000000L);
+    .containsExactly("standard-v4","winter-2026-v2","winter-2026-v2","standard-v4");
+  assertThat(jdbc.queryForObject("SELECT sum(weight) FROM companion_pool_entries WHERE pool_version='winter-2026-v2'",Long.class))
+    .isEqualTo(390000000L);
+  for (String pool : java.util.List.of("standard-v4", "winter-2026-v2")) {
+   assertThat(jdbc.queryForObject("SELECT sum(weight) FROM companion_pool_entries WHERE pool_version=?",Long.class,pool))
+     .isEqualTo(390000000L);
+   assertThat(jdbc.queryForObject("""
+     SELECT sum(e.weight) FROM companion_pool_entries e JOIN companion_designs d ON d.design_id=e.design_id
+     WHERE e.pool_version=? AND d.rarity='LEGENDARY'
+     """,Long.class,pool)).isEqualTo(3900000L);
+  }
   for (String id : java.util.List.of("winter-reindeer:unique","winter-owl:unique","legendary-cat:unique")) {
-   assertThat(jdbc.queryForObject("SELECT weight FROM companion_pool_entries WHERE pool_version='winter-2026' AND design_id=?",Integer.class,id))
+   assertThat(jdbc.queryForObject("SELECT weight FROM companion_pool_entries WHERE pool_version='winter-2026-v2' AND design_id=?",Integer.class,id))
      .isEqualTo(1300000);
    assertThat(jdbc.queryForObject("SELECT rarity FROM companion_designs WHERE design_id=?",String.class,id))
      .isEqualTo("LEGENDARY");
   }
-  assertThat(jdbc.queryForObject("SELECT weight FROM companion_pool_entries WHERE pool_version='winter-2026' AND design_id='jesus:miracle'",Integer.class))
-    .isEqualTo(13000);
+  assertThat(jdbc.queryForObject("SELECT weight FROM companion_pool_entries WHERE pool_version='winter-2026-v2' AND design_id='jesus:miracle'",Integer.class))
+    .isEqualTo(39000);
  }
 
  @Test void draw_replay_sale_garden_and_conflict_are_consistent(){
