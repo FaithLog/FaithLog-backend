@@ -10,6 +10,18 @@ This file records user-approved project decisions so Codex does not rely on gues
 
 ## Decisions
 
+### 2026-11-30 - Issue #322 일일·주간 미션 포인트 조정
+
+- 일일 출석·큐티·기도는 각각 50P, 말씀 읽기는 100P로 지급한다.
+- 주간 경건 체크 제출과 투표 참여는 각각 200P와 100P, 전주 벌금 없음과 기도제목 작성은 각각 300P와 100P로 지급한다.
+- 기존 수령 기록은 수령 당시 금액으로 표시하며 재요청으로 차액이나 중복 보상을 지급하지 않는다. Flyway V47은 기존 일일 수령 기록과 새 지급액을 모두 허용한다.
+
+### 2026-11-23 - 동물농장 돌봄 선물
+
+- 사용자 승인에 따라 캐릭터별 누적 돌봄 3·7·14일에 성장 조각 1·2·3개를 지급한다. 기존 누적 돌봄 기록도 적용하며, 일반 캐릭터마다 각 선물을 한 번 받을 수 있다.
+- 수령 시각을 서버의 한국 날짜로 계산해 계정당 하루 한 번 지급한다. 캐릭터 소유권을 검증하고, 수령 기록과 성장 조각 잔액을 같은 트랜잭션에서 변경한다. 이미 받은 선물을 다시 요청하면 현재 수령 상태를 돌려준다.
+- 기존 뽑기 포인트와 경건 미션 보상은 유지한다.
+
 ### 2026-08-05 - Issue #244 Archived Announcement Restore
 
 - Context: ARCHIVED 상태 공지를 영구 삭제하기 전에 관리자 API로 다시 일반 게시 상태에 노출해야 한다. #242 PDF 첨부와 #243 보관 공지 삭제 계약을 완화하지 않고, 복구 자체가 알림 재발송이나 첨부 lifecycle 변경을 만들면 안 된다.
@@ -1402,3 +1414,11 @@ This file records user-approved project decisions so Codex does not rely on gues
 - 사용자 요청: 미션 포인트 수령과 다른 API의 여러 병목을 찾아 개선한다.
 - API/권한/트랜잭션 정책을 유지하면서 원장·근거·댓글 작성자 조회를 묶고, 내 청구 목록 합계를 DB에서 집계한다. 프론트 #327은 수령/정원 저장 뒤 전체 재조회를 제거한다.
 - 인프라 사양/스키마/인덱스/의존성/월간 청구 규칙은 변경하지 않는다. 성능 수치는 검증된 호출·쿼리 횟수만 기록한다.
+
+
+### 2026-11-28 - Issue #320 Garden progression rewards
+
+- Approved: permanent animal-instance unlocks at affection 30 (nickname), 60 (unique reaction), and 90 (species decoration). Progress uses confirmed FEED/PET/PLAY care gains, including existing idempotency history. The live care meter retains its existing initial value.
+- Approved: each claimed weekly mission grants a snack, and each claimed monthly mission grants a crafting material. Quantities use the existing deduplicated mission ledger.
+- Approved: the weekly campus goal remains five unique helpers. Each contribution to an achieved goal earns one growth shard per campus/week; active members earn the shared background entitlement.
+- Approved: claiming the existing three-expedition season milestone grants the current season's permanent decoration and background alongside the existing growth shard.

@@ -52,10 +52,10 @@ class CalendarDailyRewardServiceTest {
   var s=scope();
   org.mockito.Mockito.clearInvocations(pointLedger);
   rewards.getToday(s.campus,s.user);
-  org.mockito.Mockito.verify(pointLedger).findBusinessKeysByUserIdAndBusinessKeyIn(org.mockito.ArgumentMatchers.eq(s.user),org.mockito.ArgumentMatchers.anyCollection());
+  org.mockito.Mockito.verify(pointLedger).findByUserIdAndBusinessKeyIn(org.mockito.ArgumentMatchers.eq(s.user),org.mockito.ArgumentMatchers.anyCollection());
   org.mockito.Mockito.verify(pointLedger,org.mockito.Mockito.never()).findByUserIdAndBusinessKey(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyString());
  }
- @Test void only_successful_calendar_save_opens_rewards_and_unchecking_closes_unclaimed_rewards() {
+ @Test void calendar_save_opens_rewards_and_unchecking_closes_unclaimed_rewards() {
   var s=scope();
   assertThat(rewards.getToday(s.campus,s.user).recordDate()).isEqualTo(TODAY);
   assertThat(rewards.getToday(s.campus,s.user).missions()).allMatch(m -> m.status().equals("INCOMPLETE"));
@@ -64,19 +64,23 @@ class CalendarDailyRewardServiceTest {
   assertThat(rewards.getToday(s.campus,s.user).missions().stream().map(m -> m.status())).containsExactly("READY","READY","INCOMPLETE");
   daily.updateDailyCheck(new UpdateDailyDevotionCommand(s.campus,s.user,TODAY,true,false,false));
   assertThatThrownBy(() -> rewards.claim(s.campus,s.user,DailyMission.PRAYER)).isInstanceOf(RuntimeException.class);
-  assertThat(rewards.claim(s.campus,s.user,DailyMission.QUIET_TIME).totalAwardedPoints()).isEqualTo(30);
+  assertThat(rewards.claim(s.campus,s.user,DailyMission.QUIET_TIME).totalAwardedPoints()).isEqualTo(50);
   daily.updateDailyCheck(new UpdateDailyDevotionCommand(s.campus,s.user,TODAY,false,false,false));
   daily.updateDailyCheck(new UpdateDailyDevotionCommand(s.campus,s.user,TODAY,true,true,true));
-  assertThat(rewards.claim(s.campus,s.user,DailyMission.QUIET_TIME).totalAwardedPoints()).isEqualTo(30);
+  assertThat(rewards.claim(s.campus,s.user,DailyMission.QUIET_TIME).totalAwardedPoints()).isEqualTo(50);
  }
- @Test void weekly_save_and_past_or_future_calendar_dates_do_not_create_todays_eligibility() {
+ @Test void weekly_draft_enables_only_todays_checks_and_calendar_cannot_double_award() {
   var s=scope();
-  weekly.updateWeeklyCheck(new UpdateWeeklyDevotionCommand(s.campus,s.user,LocalDate.of(2026,11,9),List.of(new DevotionDailyCheckCommand(TODAY,true,true,true)),0,false));
+  weekly.updateWeeklyCheck(new UpdateWeeklyDevotionCommand(s.campus,s.user,LocalDate.of(2026,11,9),List.of(new DevotionDailyCheckCommand(TODAY,true,false,false)),0,false));
   daily.updateDailyCheck(new UpdateDailyDevotionCommand(s.campus,s.user,TODAY.minusDays(1),true,true,true));
   daily.updateDailyCheck(new UpdateDailyDevotionCommand(s.campus,s.user,TODAY.plusDays(1),true,true,true));
-  assertThat(rewards.getToday(s.campus,s.user).missions()).allMatch(m -> m.status().equals("INCOMPLETE"));
+  assertThat(rewards.getToday(s.campus,s.user).missions().stream().map(m -> m.status()))
+   .containsExactly("READY","INCOMPLETE","INCOMPLETE");
+  assertThat(rewards.claim(s.campus,s.user,DailyMission.QUIET_TIME).totalAwardedPoints()).isEqualTo(50);
+  daily.updateDailyCheck(new UpdateDailyDevotionCommand(s.campus,s.user,TODAY,true,true,false));
+  assertThat(rewards.claim(s.campus,s.user,DailyMission.QUIET_TIME).totalAwardedPoints()).isEqualTo(50);
  }
- @Test void parallel_claims_across_devices_award_thirty_points_once() throws Exception {
+ @Test void parallel_claims_across_devices_award_one_hundred_bible_points_once() throws Exception {
   var s=scope();
   daily.updateDailyCheck(new UpdateDailyDevotionCommand(s.campus,s.user,TODAY,true,true,true));
   var pool=Executors.newFixedThreadPool(2);
@@ -84,9 +88,9 @@ class CalendarDailyRewardServiceTest {
    var start=new CountDownLatch(1);
    Callable<Long> task=() -> {start.await(); return rewards.claim(s.campus,s.user,DailyMission.BIBLE).totalAwardedPoints();};
    var a=pool.submit(task); var b=pool.submit(task); start.countDown();
-   assertThat(a.get(10,TimeUnit.SECONDS)).isEqualTo(30);
-   assertThat(b.get(10,TimeUnit.SECONDS)).isEqualTo(30);
-   assertThat(rows.totalAwarded(s.campus,s.user)).isEqualTo(30);
+   assertThat(a.get(10,TimeUnit.SECONDS)).isEqualTo(100);
+   assertThat(b.get(10,TimeUnit.SECONDS)).isEqualTo(100);
+   assertThat(rows.totalAwarded(s.campus,s.user)).isEqualTo(100);
   } finally {pool.shutdownNow();}
  }
  @Test void failed_calendar_transaction_rolls_back_eligibility_and_daily_data() {
@@ -113,7 +117,7 @@ class CalendarDailyRewardServiceTest {
   rewards.claim(s.campus,s.user,DailyMission.QUIET_TIME);
   assertThat(rewards.getToday(other.campusId(),s.user).missions()).filteredOn(m -> m.mission()==DailyMission.QUIET_TIME).allMatch(m -> m.status().equals("CLAIMED"));
   rewards.claim(other.campusId(),s.user,DailyMission.QUIET_TIME);
-  assertThat(wallet.wallet(s.user).balance()).isEqualTo(30);
+  assertThat(wallet.wallet(s.user).balance()).isEqualTo(50);
  }
 
 }
