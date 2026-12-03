@@ -14,14 +14,18 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.mail.MailException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 
 public class BrevoSmtpEmailSenderAdapter implements EmailSenderPort {
 
+	private static final Logger log = LoggerFactory.getLogger(BrevoSmtpEmailSenderAdapter.class);
 	private static final String DELIVERY_ID_HEADER = "X-FaithLog-Delivery-Id";
 	private static final String LOGO_CONTENT_ID = "faithlog-logo";
 	private static final Pattern DELIVERY_ID_PATTERN = Pattern.compile("[0-9a-f]{64}");
@@ -77,8 +81,29 @@ public class BrevoSmtpEmailSenderAdapter implements EmailSenderPort {
 			message.saveChanges();
 			mailSender.send(message);
 		} catch (MessagingException | IOException | MailException exception) {
+			log.warn("Brevo SMTP delivery failed: failureType={}, causeType={}",
+				exception.getClass().getSimpleName(), deepestCause(exception).getClass().getSimpleName());
 			throw new EmailDeliveryException(PROVIDER_UNAVAILABLE_MESSAGE);
 		}
+	}
+
+	// SMTP exception messages may contain recipient addresses, so log only types.
+	private static Throwable deepestCause(Throwable failure) {
+		Throwable current = failure;
+		for (int depth = 0; depth < 10; depth++) {
+			Throwable cause = current.getCause();
+			if (cause == null && current instanceof MailSendException sendFailure) {
+				Exception[] messageFailures = sendFailure.getMessageExceptions();
+				if (messageFailures.length > 0) {
+					cause = messageFailures[0];
+				}
+			}
+			if (cause == null || cause == current) {
+				break;
+			}
+			current = cause;
+		}
+		return current;
 	}
 
 	private static String subject(EmailVerificationPurpose purpose) {
