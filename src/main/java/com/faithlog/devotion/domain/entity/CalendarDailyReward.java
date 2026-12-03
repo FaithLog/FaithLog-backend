@@ -27,7 +27,7 @@ public class CalendarDailyReward {
  public void claim(Instant now, boolean currentlyChecked) {
   if (claimedAt!=null) return;
   if (!ready(currentlyChecked)) throw new BusinessException(ErrorCode.DEVOTION_MISSION_NOT_READY);
-  claimedAt=now; points=30;
+  claimedAt=now; points=mission.points();
  }
  public DailyMission mission() {return mission;}
  public Instant claimedAt() {return claimedAt;}

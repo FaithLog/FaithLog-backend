@@ -83,10 +83,10 @@ class DevotionApiRestDocsTest {
    .andExpect(status().isOk()).andExpect(jsonPath("$.data.missions[0].status").value("READY"))
    .andDo(document("daily-mission-get",preprocessResponse(prettyPrint())));
   mockMvc.perform(post(root+"/daily-missions/QUIET_TIME/claims").header("Authorization","Bearer "+token))
-   .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalAwardedPoints").value(30))
+   .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalAwardedPoints").value(50))
    .andDo(document("daily-mission-claim",preprocessResponse(prettyPrint())));
   mockMvc.perform(post(root+"/daily-missions/QUIET_TIME/claims").header("Authorization","Bearer "+token))
-   .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalAwardedPoints").value(30));
+   .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalAwardedPoints").value(50));
  }
 
 	@Test
