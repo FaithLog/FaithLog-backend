@@ -13,6 +13,7 @@ import jakarta.mail.Message;
 import jakarta.mail.Multipart;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -23,11 +24,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class BrevoSmtpEmailSenderAdapterTest {
 
 	private static final byte[] LOGO = "approved-png".getBytes(StandardCharsets.UTF_8);
@@ -175,8 +178,11 @@ class BrevoSmtpEmailSenderAdapterTest {
 	}
 
 	@Test
-	void wraps_provider_failure_without_recipient_or_code_in_the_exception() {
-		org.mockito.Mockito.doThrow(new MailSendException("smtp rejected member@example.com 123456"))
+	void wraps_provider_failure_without_recipient_or_code_in_the_exception(CapturedOutput output) {
+		var failure = new MailSendException("delivery failed", null, java.util.Map.of(
+			message, new jakarta.mail.MessagingException("smtp failure",
+				new SocketTimeoutException("smtp rejected member@example.com 123456"))));
+		org.mockito.Mockito.doThrow(failure)
 			.when(mailSender).send(message);
 
 		assertThatThrownBy(() -> adapter.sendVerificationCode(
@@ -190,6 +196,7 @@ class BrevoSmtpEmailSenderAdapterTest {
 			.hasMessage("Email delivery provider is unavailable")
 			.hasMessageNotContaining("member@example.com")
 			.hasMessageNotContaining("123456");
+		assertThat(output.getOut()).contains("SocketTimeoutException").doesNotContain("member@example.com", "123456");
 	}
 
 	private List<BodyPart> flatten(Object content) throws Exception {
