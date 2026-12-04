@@ -51,6 +51,7 @@ public class PenaltyRuleCommandService {
 			command.amountPerUnit()
 		);
 		deactivateActiveRules(command.campusId(), command.ruleType());
+		if (command.maxAmount() != null) rule.setMaxAmount(command.maxAmount());
 		return PenaltyRuleResult.from(penaltyRuleRepository.save(rule));
 	}
 
@@ -64,6 +65,7 @@ public class PenaltyRuleCommandService {
 			deactivateOtherActiveRules(rule);
 		}
 		rule.update(command.requiredCount(), command.baseAmount(), command.amountPerUnit(), command.isActive());
+		if (command.maxAmount() != null) rule.setMaxAmount(command.maxAmount());
 		return PenaltyRuleResult.from(rule);
 	}
 

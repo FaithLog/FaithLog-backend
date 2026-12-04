@@ -18,6 +18,27 @@ class DevotionFineCalculatorTest {
 	private final DevotionFineCalculator calculator = new DevotionFineCalculator();
 
 	@Test
+	void caps_only_the_late_fine_and_allows_clearing_the_cap() {
+		PenaltyRule late = PenaltyRule.create(
+			1L, PenaltyRuleType.SATURDAY_LATE, PenaltyCalculationType.LATE_MINUTE, 0, 1000, 100
+		);
+		PenaltyRule quietTime = PenaltyRule.create(
+			1L, PenaltyRuleType.QUIET_TIME, PenaltyCalculationType.MISSING_COUNT, 5, 0, 500
+		);
+		late.setMaxAmount(5000);
+		var rules = List.of(late, quietTime);
+		assertThat(calculator.calculate(new DevotionFineCalculationInput(4, 5, 5, 60), rules).totalAmount())
+			.isEqualTo(5500);
+		assertThat(calculator.calculate(new DevotionFineCalculationInput(5, 5, 5, 10), rules).totalAmount())
+			.isEqualTo(2000);
+		assertThat(calculator.calculate(new DevotionFineCalculationInput(5, 5, 5, 0), rules).totalAmount())
+			.isZero();
+		late.setMaxAmount(0);
+		assertThat(calculator.calculate(new DevotionFineCalculationInput(5, 5, 5, 60), rules).totalAmount())
+			.isEqualTo(7000);
+	}
+
+	@Test
 	void calculates_missing_count_rules_and_saturday_late_rule_as_one_weekly_total() {
 		List<PenaltyRule> rules = List.of(
 			PenaltyRule.create(1L, PenaltyRuleType.QUIET_TIME, PenaltyCalculationType.MISSING_COUNT, 5, 0, 500),
