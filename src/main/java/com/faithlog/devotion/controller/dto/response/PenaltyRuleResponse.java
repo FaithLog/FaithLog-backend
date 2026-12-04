@@ -11,7 +11,8 @@ public record PenaltyRuleResponse(
 	int requiredCount,
 	int baseAmount,
 	int amountPerUnit,
-	boolean isActive
+	boolean isActive,
+	int maxAmount
 ) {
 
 	public static PenaltyRuleResponse from(PenaltyRuleResult result) {
@@ -22,7 +23,8 @@ public record PenaltyRuleResponse(
 			result.requiredCount(),
 			result.baseAmount(),
 			result.amountPerUnit(),
-			result.isActive()
+			result.isActive(),
+			result.maxAmount()
 		);
 	}
 }

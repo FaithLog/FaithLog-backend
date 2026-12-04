@@ -44,6 +44,9 @@ public class PenaltyRule {
 	@Column(name = "amount_per_unit", nullable = false)
 	private int amountPerUnit;
 
+	@Column(name = "max_amount", nullable = false)
+	private int maxAmount;
+
 	@Column(name = "is_active", nullable = false)
 	private boolean isActive;
 
@@ -104,6 +107,17 @@ public class PenaltyRule {
 		this.baseAmount = baseAmount;
 		this.amountPerUnit = amountPerUnit;
 		this.isActive = isActive;
+	}
+
+	public void setMaxAmount(int maxAmount) {
+		if (maxAmount < 0 || (maxAmount > 0 && calculationType != PenaltyCalculationType.LATE_MINUTE)) {
+			throw new BusinessException(ErrorCode.DEVOTION_PENALTY_RULE_INVALID_VALUE);
+		}
+		this.maxAmount = maxAmount;
+	}
+
+	public int maxAmount() {
+		return maxAmount;
 	}
 
 	public void deactivate() {
