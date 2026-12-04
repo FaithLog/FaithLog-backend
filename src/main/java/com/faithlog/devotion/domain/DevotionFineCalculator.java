@@ -62,6 +62,7 @@ public class DevotionFineCalculator {
 				(long) rule.baseAmount(),
 				Math.multiplyExact((long) lateMinutes, (long) rule.amountPerUnit())
 			);
+		if (rule.maxAmount() > 0) amount = Math.min(amount, rule.maxAmount());
 		return new DevotionFineCalculationItemResult(
 			rule.ruleType(),
 			rule.calculationType(),
