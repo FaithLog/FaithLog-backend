@@ -5,13 +5,15 @@ import com.faithlog.devotion.domain.type.PenaltyCalculationType;
 import com.faithlog.devotion.domain.type.PenaltyRuleType;
 import com.faithlog.global.security.AuthenticatedUser;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 
 public record CreatePenaltyRuleRequest(
 	@NotNull PenaltyRuleType ruleType,
 	@NotNull PenaltyCalculationType calculationType,
 	@NotNull Integer requiredCount,
 	@NotNull Integer baseAmount,
-	@NotNull Integer amountPerUnit
+	@NotNull Integer amountPerUnit,
+	@PositiveOrZero Integer maxAmount
 ) {
 
 	public CreatePenaltyRuleCommand toCommand(Long campusId, AuthenticatedUser authenticatedUser) {
@@ -22,7 +24,8 @@ public record CreatePenaltyRuleRequest(
 			calculationType,
 			requiredCount,
 			baseAmount,
-			amountPerUnit
+			amountPerUnit,
+			maxAmount
 		);
 	}
 }

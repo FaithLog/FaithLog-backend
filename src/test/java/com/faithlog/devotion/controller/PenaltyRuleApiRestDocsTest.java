@@ -106,6 +106,7 @@ class PenaltyRuleApiRestDocsTest {
 					fieldWithPath("data[].requiredCount").description("필수 기준 횟수"),
 					fieldWithPath("data[].baseAmount").description("기본 금액"),
 					fieldWithPath("data[].amountPerUnit").description("단위당 금액"),
+					fieldWithPath("data[].maxAmount").description("지각 벌금 상한. 0이면 제한 없음"),
 					fieldWithPath("data[].isActive").description("활성 여부")
 				))
 			));
@@ -187,12 +188,47 @@ class PenaltyRuleApiRestDocsTest {
 			));
 	}
 
+	@Test
+	void preserves_late_cap_for_old_clients_and_clears_it_explicitly() throws Exception {
+		String token = signupAndLogin("late-cap-manager@example.com", UserRole.MANAGER);
+		long campusId = createCampus(token, "상한 테스트").path("campusId").asLong();
+		String created = mockMvc.perform(post("/api/v1/admin/campuses/{campusId}/penalty-rules", campusId)
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"ruleType":"SATURDAY_LATE","calculationType":"LATE_MINUTE",
+					 "requiredCount":0,"baseAmount":1000,"amountPerUnit":100,"maxAmount":5000}
+					"""))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.data.maxAmount").value(5000))
+			.andReturn().getResponse().getContentAsString();
+		long ruleId = objectMapper.readTree(created).path("data").path("id").asLong();
+
+		mockMvc.perform(patch("/api/v1/admin/penalty-rules/{ruleId}", ruleId)
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"requiredCount":0,"baseAmount":1500,"amountPerUnit":100,"isActive":true}
+					"""))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.maxAmount").value(5000));
+		mockMvc.perform(patch("/api/v1/admin/penalty-rules/{ruleId}", ruleId)
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"requiredCount":0,"baseAmount":1500,"amountPerUnit":100,"isActive":true,"maxAmount":0}
+					"""))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.maxAmount").value(0));
+	}
+
 	private FieldDescriptor[] createRequestFields() {
 		return new FieldDescriptor[] {
 			fieldWithPath("ruleType").description("벌금 규칙 타입. QUIET_TIME, PRAYER, BIBLE_READING, SATURDAY_LATE"),
 			fieldWithPath("calculationType").description("계산 타입. MISSING_COUNT 또는 LATE_MINUTE"),
 			fieldWithPath("requiredCount").description("필수 기준 횟수. 0 이상"),
 			fieldWithPath("baseAmount").description("기본 금액. 0 이상"),
+			fieldWithPath("maxAmount").optional().type(org.springframework.restdocs.payload.JsonFieldType.NUMBER).description("지각 벌금 상한. 0이면 제한 없음"),
 			fieldWithPath("amountPerUnit").description("단위당 금액. 0 이상")
 		};
 	}
@@ -201,6 +237,7 @@ class PenaltyRuleApiRestDocsTest {
 		return new FieldDescriptor[] {
 			fieldWithPath("requiredCount").description("필수 기준 횟수. 0 이상"),
 			fieldWithPath("baseAmount").description("기본 금액. 0 이상"),
+			fieldWithPath("maxAmount").optional().type(org.springframework.restdocs.payload.JsonFieldType.NUMBER).description("지각 벌금 상한. 0이면 제한 없음"),
 			fieldWithPath("amountPerUnit").description("단위당 금액. 0 이상"),
 			fieldWithPath("isActive").description("활성 여부")
 		};
@@ -214,6 +251,7 @@ class PenaltyRuleApiRestDocsTest {
 			fieldWithPath("data.requiredCount").description("필수 기준 횟수"),
 			fieldWithPath("data.baseAmount").description("기본 금액"),
 			fieldWithPath("data.amountPerUnit").description("단위당 금액"),
+			fieldWithPath("data.maxAmount").description("지각 벌금 상한. 0이면 제한 없음"),
 			fieldWithPath("data.isActive").description("활성 여부")
 		};
 	}
