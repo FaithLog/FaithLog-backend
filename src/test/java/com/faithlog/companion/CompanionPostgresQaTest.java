@@ -624,7 +624,7 @@ class CompanionPostgresQaTest {
    assertThat(instances.gardenInstances(user).getFirst().dormant()).isFalse();
  }
 
- @Test void sale_availability_is_owner_scoped_and_matches_protected_inventory(){
+ @Test void sale_availability_is_owner_scoped_and_allows_grown_unplaced_duplicates(){
    Long user=account(),other=account();
    String design="david-lamb:base";
    jdbc.update("INSERT INTO user_companions(user_id,design_id,quantity,acquired_at) "
@@ -636,10 +636,16 @@ class CompanionPostgresQaTest {
    instances.care(user,ids.get(1).instanceId(),"fed-protected",
       new CompanionInstanceService.CareRequest("FEED",0));
    assertThat(economy.saleAvailability(user,design).ownedQuantity()).isEqualTo(3L);
-   assertThat(economy.saleAvailability(user,design).sellableQuantity()).isEqualTo(1L);
+   assertThat(economy.saleAvailability(user,design).sellableQuantity()).isEqualTo(2L);
+   assertThat(economy.saleAvailability(user,design).shardExchangeableQuantity()).isEqualTo(1L);
    assertThat(economy.saleAvailability(other,design).sellableQuantity()).isZero();
    assertThat(economy.sell(user,"sell-only-one",
       new CompanionEconomyService.SaleRequest(design,1)).quantity()).isEqualTo(1L);
+   assertThat(instances.listByDesign(user,design,0,20)).extracting(CompanionInstanceService.View::instanceId)
+       .containsExactlyInAnyOrder(ids.get(0).instanceId(),ids.get(1).instanceId());
+   assertThat(economy.saleAvailability(user,design).sellableQuantity()).isEqualTo(1L);
+   assertThat(economy.saleAvailability(user,design).shardExchangeableQuantity()).isZero();
+   assertThat(economy.sell(user,"sell-grown",new CompanionEconomyService.SaleRequest(design,1)).quantity()).isEqualTo(1L);
    assertThat(economy.saleAvailability(user,design).sellableQuantity()).isZero();
    assertThatThrownBy(()->economy.sell(user,"sell-fail-protected",
       new CompanionEconomyService.SaleRequest(design,1)))
