@@ -624,6 +624,38 @@ class CompanionPostgresQaTest {
    assertThat(instances.gardenInstances(user).getFirst().dormant()).isFalse();
  }
 
+ @Test void sale_consumes_lowest_level_then_current_xp_and_keeps_placed_copy() {
+  Long user=account();
+  String design="david-lamb:base";
+  jdbc.update("INSERT INTO user_companions(user_id,design_id,quantity,acquired_at) VALUES(?,?,5,now())",user,design);
+  var pets=instances.listByDesign(user,design,0,20);
+  var placed=pets.get(0).instanceId();
+  var low=pets.get(1).instanceId();
+  var middle=pets.get(2).instanceId();
+  var high=pets.get(3).instanceId();
+  var evolved=pets.get(4).instanceId();
+  gardens.save(user,new GardenUpdate(0,null,List.of(
+      new GardenUpdate.Placement(1,design,.2,.3,placed)),GardenUpdate.INSTANCE_PROTOCOL));
+  jdbc.update("UPDATE companion_instances SET growth_xp=10,total_earned_xp=80 WHERE id=?",low);
+  jdbc.update("UPDATE companion_instances SET growth_xp=20,total_earned_xp=20 WHERE id=?",middle);
+  jdbc.update("UPDATE companion_instances SET growth_xp=900,total_earned_xp=900 WHERE id=?",high);
+  jdbc.update("UPDATE companion_instances SET level=2,growth_xp=300,total_earned_xp=300 WHERE id=?",evolved);
+  var first=economy.sell(user,"lowest-xp-first",new CompanionEconomyService.SaleRequest(design,1));
+  assertThat(first.pointDelta()).isEqualTo(first.unitPrice());
+  assertThat(instances.listByDesign(user,design,0,20)).extracting(CompanionInstanceService.View::instanceId)
+      .containsExactlyInAnyOrder(placed,middle,high,evolved);
+  assertThat(economy.sell(user,"lowest-xp-first",new CompanionEconomyService.SaleRequest(design,1))).isEqualTo(first);
+  var sale=economy.sell(user,"lowest-level-2",new CompanionEconomyService.SaleRequest(design,2));
+  assertThat(sale.quantity()).isEqualTo(2L);
+  assertThat(sale.pointDelta()).isEqualTo(sale.unitPrice()*2);
+  assertThat(instances.listByDesign(user,design,0,20)).extracting(CompanionInstanceService.View::instanceId)
+      .containsExactlyInAnyOrder(placed,evolved);
+  assertThat(economy.sell(user,"sell-evolved",new CompanionEconomyService.SaleRequest(design,1)).quantity()).isEqualTo(1L);
+  assertThat(instances.listByDesign(user,design,0,20)).extracting(CompanionInstanceService.View::instanceId).containsExactly(placed);
+  assertThatThrownBy(()->economy.sell(user,"sell-last",new CompanionEconomyService.SaleRequest(design,1)))
+      .isInstanceOf(com.faithlog.global.exception.BusinessException.class);
+ }
+
  @Test void sale_availability_is_owner_scoped_and_allows_grown_unplaced_duplicates(){
    Long user=account(),other=account();
    String design="david-lamb:base";
