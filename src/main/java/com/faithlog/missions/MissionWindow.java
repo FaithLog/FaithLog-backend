@@ -18,7 +18,7 @@ public record MissionWindow(LocalDate start,LocalDate end,Instant availableAt,In
    return new MissionWindow(month.atDay(1),month.atEndOfMonth(),midnight(monthClose(month)),midnight(monthClose(month.plusMonths(1))),weeks);
   }
   LocalDate monday=today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-  if(mission==PeriodMission.WEEKLY_NO_PENALTY) {
+  if(mission==PeriodMission.WEEKLY_SUBMISSION||mission==PeriodMission.WEEKLY_NO_PENALTY) {
    LocalDate previous=monday.minusWeeks(1);
    return new MissionWindow(previous,previous.plusDays(6),midnight(monday),midnight(monday.plusWeeks(1)),List.of(previous));
   }

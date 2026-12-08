@@ -8,9 +8,14 @@ class MissionWindowTest {
  @Test void week_resets_at_seoul_monday_midnight() {
   var before=MissionWindow.forMission(PeriodMission.WEEKLY_SUBMISSION,Instant.parse("2026-11-15T14:59:59Z"));
   var after=MissionWindow.forMission(PeriodMission.WEEKLY_SUBMISSION,Instant.parse("2026-11-15T15:00:00Z"));
-  assertThat(before.start()).isEqualTo(LocalDate.of(2026,11,9));
-  assertThat(after.start()).isEqualTo(LocalDate.of(2026,11,16));
-  assertThat(MissionWindow.forMission(PeriodMission.WEEKLY_NO_PENALTY,Instant.parse("2026-11-15T15:00:00Z")).start()).isEqualTo(before.start());
+  assertThat(before.start()).isEqualTo(LocalDate.of(2026,11,2));
+  assertThat(after.start()).isEqualTo(LocalDate.of(2026,11,9));
+  assertThat(after.end()).isEqualTo(LocalDate.of(2026,11,15));
+  assertThat(after.availableAt()).isEqualTo(Instant.parse("2026-11-15T15:00:00Z"));
+  assertThat(after.expiresAt()).isEqualTo(Instant.parse("2026-11-22T15:00:00Z"));
+  assertThat(MissionWindow.forMission(PeriodMission.WEEKLY_NO_PENALTY,Instant.parse("2026-11-15T15:00:00Z"))).isEqualTo(after);
+  assertThat(MissionWindow.forMission(PeriodMission.WEEKLY_VOTE,Instant.parse("2026-11-15T15:00:00Z")).start()).isEqualTo(LocalDate.of(2026,11,16));
+  assertThat(MissionWindow.forMission(PeriodMission.WEEKLY_PRAYER_TOPIC,Instant.parse("2026-11-15T15:00:00Z")).start()).isEqualTo(LocalDate.of(2026,11,16));
  }
  @Test void monthly_waits_until_last_monday_week_is_finished() {
   var waiting=MissionWindow.forMission(PeriodMission.MONTHLY_ALL_SUBMISSIONS,Instant.parse("2026-12-01T00:00:00Z"));
