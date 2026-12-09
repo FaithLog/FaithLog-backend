@@ -37,13 +37,27 @@ public class CompanionEconomyService {
   var result=new Result(UUID.randomUUID(),List.copyOf(results),-cost,wallet.wallet(user).balance(),request.poolVersion(),0,0);
   record(user,"DRAW",key,fp,request.poolVersion(),business,result);return result;
  }
- /** The same eligibility predicate is shared by the sale endpoint and UI quote. */
+ /** Growth shard exchanges retain their original untouched-only restriction. */
  private long untouchedUnplaced(Long user,String design){
   var p=new MapSqlParameterSource("user",user).addValue("design",design);
   Long n=jdbc.queryForObject("""
       SELECT count(*) FROM companion_instances ci
       WHERE ci.user_id=:user AND ci.design_id=:design
         AND ci.level=1 AND ci.total_earned_xp=0 AND ci.care_days=0
+        AND NOT EXISTS (
+          SELECT 1 FROM garden_placements gp
+          WHERE gp.user_id=ci.user_id AND gp.instance_id=ci.id
+        )
+      """,p,Long.class);
+  return n==null?0L:n;
+ }
+
+ /** Sales protect only the last copy and deployed instances, regardless of growth. */
+ private long unplaced(Long user,String design){
+  var p=new MapSqlParameterSource("user",user).addValue("design",design);
+  Long n=jdbc.queryForObject("""
+      SELECT count(*) FROM companion_instances ci
+      WHERE ci.user_id=:user AND ci.design_id=:design
         AND NOT EXISTS (
           SELECT 1 FROM garden_placements gp
           WHERE gp.user_id=ci.user_id AND gp.instance_id=ci.id
@@ -66,10 +80,11 @@ public class CompanionEconomyService {
                        WHERE user_id=:user AND design_id=:design),0)
      """,p,Long.class);
   long quantity=owned==null?0L:owned;
-  long available=Math.min(untouchedUnplaced(user,design),Math.max(0L,quantity-1));
-  return new SaleAvailability(design,quantity,available);
+  long available=Math.min(unplaced(user,design),Math.max(0L,quantity-1));
+  long exchangeable=Math.min(untouchedUnplaced(user,design),Math.max(0L,quantity-1));
+  return new SaleAvailability(design,quantity,available,exchangeable);
  }
- public record SaleAvailability(String designId,long ownedQuantity,long sellableQuantity){}
+ public record SaleAvailability(String designId,long ownedQuantity,long sellableQuantity,long shardExchangeableQuantity){}
  @Transactional public Result sell(Long user,String key,SaleRequest request){
   key(key);if(request==null||request.designId()==null||request.designId().length()>100||request.quantity()<1)throw invalid();
   wallet.lockAccount(user);String fp=request.designId()+":"+request.quantity();var old=replay(user,"SALE",key,fp);if(old!=null)return old;
@@ -78,10 +93,9 @@ public class CompanionEconomyService {
   if(rows.isEmpty())throw new BusinessException(ErrorCode.COMPANION_INVALID_SALE);
   var row=rows.getFirst();SaleQuote quote;
   try{quote=SaleQuote.calculate(((Number)row.get("quantity")).longValue(),request.quantity(),((Number)row.get("unit_price")).longValue());}catch(IllegalArgumentException|ArithmeticException e){throw new BusinessException(ErrorCode.COMPANION_INVALID_SALE);}
-  // Keep the legacy quantity API, but never sell a cared-for, evolved or
-  // uniquely deployed instance by accident. Guard before the database trigger
-  // so clients receive the existing 409 sale error rather than a SQL 500.
-  long sellable=untouchedUnplaced(user,request.designId());
+  // The trigger removes the lowest level/current XP unplaced copies first.
+  // Check the same eligibility under the account lock before decreasing quantity.
+  long sellable=unplaced(user,request.designId());
   if(sellable<quote.quantity())
    throw new BusinessException(ErrorCode.COMPANION_INVALID_SALE);
   p.addValue("quantity",quote.quantity());jdbc.update("UPDATE user_companions SET quantity=quantity-:quantity WHERE user_id=:user AND design_id=:design",p);
