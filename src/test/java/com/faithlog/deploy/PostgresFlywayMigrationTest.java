@@ -80,7 +80,13 @@ class PostgresFlywayMigrationTest {
 		);
 		assertYearlyRecapSecurityAndIntegrity(jdbcUrl, username, password);
 		assertSixYearlyRecapQueriesShareOnePostgresSnapshot(jdbcUrl, username, password);
-		assertThat(flyway.info().current().getVersion()).isEqualTo(MigrationVersion.fromVersion("53"));
+		assertThat(flyway.info().current().getVersion()).isEqualTo(MigrationVersion.fromVersion("56"));
+		assertThat(queryText(jdbcUrl, username, password,
+			"select name || ':' || species_name || ':' || rarity from companion_designs where design_id='legendary-cat:unique'"))
+			.isEqualTo("이로이:이로이:LEGENDARY");
+		assertThat(queryText(jdbcUrl, username, password,
+			"select weight::text from companion_pool_entries where pool_version='standard-v4' and design_id='legendary-cat:unique'"))
+			.isEqualTo("3900000");
 		assertTableExists(jdbcUrl, username, password, "bible_quiz_attempts");
 		assertTableExists(jdbcUrl, username, password, "bible_quiz_items");
 		assertConstraintValidated(jdbcUrl, username, password, "calendar_daily_rewards", "ck_calendar_reward_claim");
@@ -145,6 +151,53 @@ class PostgresFlywayMigrationTest {
 		assertCrossCampusAnnouncementImageRejected(jdbcUrl, username, password);
 		assertPollNotificationTypeBoundary(jdbcUrl, username, password);
 		assertCrossCampusPollImageRejected(jdbcUrl, username, password);
+	}
+
+	@Test
+	@EnabledIfEnvironmentVariable(named = "FAITHLOG_RUN_POSTGRES_FLYWAY_TEST", matches = "true")
+	void v55UpgradesDailyRewardAmountsWithoutChangingHistoricalClaims() throws Exception {
+		String jdbcUrl = envOrDefault("FLYWAY_TEST_JDBC_URL", "jdbc:postgresql://localhost:5432/faithlog_test");
+		String username = envOrDefault("FLYWAY_TEST_USERNAME", "faithlog");
+		String password = envOrDefault("FLYWAY_TEST_PASSWORD", "faithlog");
+		Flyway v54 = Flyway.configure().dataSource(jdbcUrl, username, password)
+			.cleanDisabled(false).locations("classpath:db/migration").target("54").load();
+		v54.clean();
+		assertThat(v54.migrate().success).isTrue();
+		Integer oldChecksum = migrationChecksum(jdbcUrl, username, password, "47");
+		long user, campus;
+		try (Connection connection = DriverManager.getConnection(jdbcUrl, username, password);
+			Statement statement = connection.createStatement()) {
+			user = insertUser(connection, "reward QA", "v55-qa@example.com");
+			campus = insertCampus(connection, "reward QA", "v55-qa");
+			String prefix = "insert into calendar_daily_rewards (campus_id,user_id,record_date,mission,calendar_checked,claimed_at,points) values ("
+				+ campus + "," + user + ",";
+			statement.executeUpdate(prefix + "date '2026-12-01','PRAYER',true,now(),30)");
+			assertThatThrownBy(() -> statement.executeUpdate(prefix + "date '2026-12-02','PRAYER',true,now(),50)"))
+				.isInstanceOfSatisfying(java.sql.SQLException.class, ex -> assertThat(ex.getSQLState()).isEqualTo("23514"));
+		}
+		Flyway v55 = Flyway.configure().dataSource(jdbcUrl, username, password)
+			.locations("classpath:db/migration").target("55").load();
+		assertThat(v55.migrate().migrationsExecuted).isEqualTo(1);
+		assertThat(migrationChecksum(jdbcUrl, username, password, "47")).isEqualTo(oldChecksum);
+		assertConstraintValidated(jdbcUrl, username, password, "calendar_daily_rewards", "ck_calendar_reward_claim");
+		try (Connection connection = DriverManager.getConnection(jdbcUrl, username, password);
+			Statement statement = connection.createStatement()) {
+			String prefix = "insert into calendar_daily_rewards (campus_id,user_id,record_date,mission,calendar_checked,claimed_at,points) values ("
+				+ campus + "," + user + ",";
+			statement.executeUpdate(prefix + "date '2026-12-02','PRAYER',true,now(),50)");
+			statement.executeUpdate(prefix + "date '2026-12-02','QUIET_TIME',true,now(),50)");
+			statement.executeUpdate(prefix + "date '2026-12-02','BIBLE',true,now(),100)");
+			statement.executeUpdate(prefix + "date '2026-12-03','BIBLE',true,null,0)");
+			for (String invalid : List.of("date '2026-12-04','BIBLE',true,now(),50)",
+				"date '2026-12-04','PRAYER',true,now(),100)",
+				"date '2026-12-04','PRAYER',true,null,50)",
+				"date '2026-12-04','PRAYER',true,now(),0)")) {
+				assertThatThrownBy(() -> statement.executeUpdate(prefix + invalid))
+					.isInstanceOfSatisfying(java.sql.SQLException.class, ex -> assertThat(ex.getSQLState()).isEqualTo("23514"));
+			}
+		}
+		assertThat(queryText(jdbcUrl, username, password,
+			"select sum(points)::text from calendar_daily_rewards where user_id=" + user)).isEqualTo("230");
 	}
 
 	@Test

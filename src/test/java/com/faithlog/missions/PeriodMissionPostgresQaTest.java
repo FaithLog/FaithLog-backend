@@ -115,6 +115,36 @@ class PeriodMissionPostgresQaTest {
   assertThat(jdbc.queryForObject("SELECT count(*) FROM mission_claims WHERE user_id=?",Long.class,s.user)).isEqualTo(6);
   assertThat(jdbc.queryForObject("SELECT count(*) FROM mission_claims WHERE user_id=? AND evidence_json->>'policyVersion'='period-v1' AND source_campus_id=?",Long.class,s.user,s.campus)).isEqualTo(6);
  }
+ @Test void previous_week_submission_and_no_penalty_claim_only_final_records_once() {
+  var s=scope();
+  week(s,LocalDate.of(2026,12,7),true);
+  assertThat(missionStatus(s,PeriodMission.WEEKLY_SUBMISSION)).isEqualTo("INCOMPLETE");
+  assertThat(missionStatus(s,PeriodMission.WEEKLY_NO_PENALTY)).isEqualTo("INCOMPLETE");
+  assertThatThrownBy(()->missions.claim(s.campus,s.user,PeriodMission.WEEKLY_SUBMISSION)).isInstanceOf(com.faithlog.global.exception.BusinessException.class);
+  long previous=week(s,LocalDate.of(2026,11,30),false);
+  assertThat(missionStatus(s,PeriodMission.WEEKLY_SUBMISSION)).isEqualTo("INCOMPLETE");
+  assertThat(missionStatus(s,PeriodMission.WEEKLY_NO_PENALTY)).isEqualTo("INCOMPLETE");
+  jdbc.update("UPDATE weekly_devotion_records SET submitted_at=? WHERE id=?",Timestamp.from(NOW.minusSeconds(1)),previous);
+  var submission=missions.get(s.campus,s.user).missions().stream().filter(m->m.mission()==PeriodMission.WEEKLY_SUBMISSION).findFirst().orElseThrow();
+  assertThat(submission.periodStart()).isEqualTo(LocalDate.of(2026,11,30));
+  assertThat(submission.periodEnd()).isEqualTo(LocalDate.of(2026,12,6));
+  assertThat(submission.status()).isEqualTo("READY");
+  assertThat(submission.points()).isEqualTo(200);
+  assertThat(missions.claim(s.campus,s.user,PeriodMission.WEEKLY_SUBMISSION).balance()).isEqualTo(1200);
+  assertThat(missions.claim(s.campus,s.user,PeriodMission.WEEKLY_SUBMISSION).balance()).isEqualTo(1200);
+  assertThat(missions.claim(s.campus,s.user,PeriodMission.WEEKLY_NO_PENALTY).balance()).isEqualTo(1500);
+  assertThat(missions.claim(s.campus,s.user,PeriodMission.WEEKLY_NO_PENALTY).balance()).isEqualTo(1500);
+  assertThat(jdbc.queryForObject("SELECT count(*) FROM mission_claims WHERE user_id=? AND period_start=?",Long.class,s.user,LocalDate.of(2026,11,30))).isEqualTo(2);
+  assertThat(jdbc.queryForObject("SELECT count(*) FROM mission_claims WHERE user_id=? AND period_start=?",Long.class,s.user,LocalDate.of(2026,12,7))).isZero();
+ }
+ @Test void previous_week_penalty_still_allows_submission_reward_only() {
+  var s=scope();long w=week(s,LocalDate.of(2026,11,30),true);penalty(s,w,"PENALTY","UNPAID");
+  assertThat(missionStatus(s,PeriodMission.WEEKLY_SUBMISSION)).isEqualTo("READY");
+  assertThat(missionStatus(s,PeriodMission.WEEKLY_NO_PENALTY)).isEqualTo("INCOMPLETE");
+  assertThat(missions.claim(s.campus,s.user,PeriodMission.WEEKLY_SUBMISSION).balance()).isEqualTo(1200);
+  assertThatThrownBy(()->missions.claim(s.campus,s.user,PeriodMission.WEEKLY_NO_PENALTY)).isInstanceOf(com.faithlog.global.exception.BusinessException.class);
+  assertThat(wallet.wallet(s.user).balance()).isEqualTo(1200);
+ }
  @Test void missing_rows_and_new_members_do_not_receive_period_bonus() {
   var s=scope();
   assertThat(missionStatus(s,PeriodMission.WEEKLY_NO_PENALTY)).isEqualTo("INCOMPLETE");
@@ -147,7 +177,7 @@ class PeriodMissionPostgresQaTest {
   assertThat(missionStatus(s,PeriodMission.WEEKLY_VOTE)).isEqualTo("READY");
  }
  @Test void concurrent_claims_credit_once_and_outer_failure_rolls_back()throws Exception {
-  var s=scope();week(s,LocalDate.of(2026,12,7),true);
+  var s=scope();week(s,LocalDate.of(2026,11,30),true);
   var pool=Executors.newFixedThreadPool(2);
   try {
    var start=new CountDownLatch(1);
@@ -155,14 +185,14 @@ class PeriodMissionPostgresQaTest {
    var a=pool.submit(task);var b=pool.submit(task);start.countDown();
    assertThat(a.get(30,TimeUnit.SECONDS)).isEqualTo(1200);assertThat(b.get(30,TimeUnit.SECONDS)).isEqualTo(1200);
   }finally{pool.shutdownNow();}
-  var other=scope();week(other,LocalDate.of(2026,12,7),true);
+  var other=scope();week(other,LocalDate.of(2026,11,30),true);
   assertThatThrownBy(()->new TransactionTemplate(tx).executeWithoutResult(status->{missions.claim(other.campus,other.user,PeriodMission.WEEKLY_SUBMISSION);throw new IllegalStateException("rollback");})).isInstanceOf(IllegalStateException.class);
   assertThat(wallet.wallet(other.user).balance()).isEqualTo(1000);
   assertThat(jdbc.queryForObject("SELECT count(*) FROM mission_claims WHERE user_id=?",Long.class,other.user)).isZero();
   assertThat(missionStatus(other,PeriodMission.WEEKLY_SUBMISSION)).isEqualTo("READY");
  }
  @Test void later_admin_correction_does_not_auto_debit_and_other_users_are_forbidden() {
-  var s=scope();long w=week(s,LocalDate.of(2026,12,7),true);
+  var s=scope();long w=week(s,LocalDate.of(2026,11,30),true);
   missions.claim(s.campus,s.user,PeriodMission.WEEKLY_SUBMISSION);
   jdbc.update("UPDATE weekly_devotion_records SET submitted_at=NULL WHERE id=?",w);
   missions.claim(s.campus,s.user,PeriodMission.WEEKLY_SUBMISSION);
@@ -174,7 +204,7 @@ class PeriodMissionPostgresQaTest {
  @Test void http_authentication_periods_claim_replay_and_docs()throws Exception {
   var s=scope();String email=UUID.randomUUID()+"@example.test";
   jdbc.update("UPDATE users SET email=?,password_hash=? WHERE id=?",email,passwords.encode("1234"),s.user);
-  week(s,LocalDate.of(2026,12,7),true);
+  week(s,LocalDate.of(2026,11,30),true);
   String login=mvc.perform(post("/api/v1/auth/login").contentType("application/json").content(json.writeValueAsString(Map.of("email",email,"password","1234")))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
   String token=json.readTree(login).path("data").path("accessToken").asText();String path="/api/v1/campuses/"+s.campus+"/missions/me";
   mvc.perform(get(path)).andExpect(status().isUnauthorized());

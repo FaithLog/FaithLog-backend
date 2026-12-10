@@ -3596,7 +3596,7 @@ include::{snippets}/companions-draw-history/http-response.adoc[]
 [cols="2,1,3"]
 |===
 |mission |포인트 |근거
-|WEEKLY_SUBMISSION |200 |이번 주 경건 최종 제출
+|WEEKLY_SUBMISSION |200 |전주 경건 최종 제출
 |WEEKLY_VOTE |100 |이번 주 최초 생성된 유효 투표 응답
 |WEEKLY_NO_PENALTY |300 |전주 제출 완료 및 경건 벌금 없음
 |WEEKLY_PRAYER_TOPIC |100 |이번 주 기도제목 작성
