@@ -47,6 +47,9 @@ springdoc:
 
 faithlog:
   api-prefix: /api/v1
+  app-update:
+    android-min-build: ${FAITHLOG_ANDROID_MIN_BUILD:0}
+    ios-min-build: ${FAITHLOG_IOS_MIN_BUILD:0}
   auth:
     email-verification-required: ${FAITHLOG_AUTH_EMAIL_VERIFICATION_REQUIRED:false}
     verification-hmac-secret: ${AUTH_VERIFICATION_HMAC_SECRET:}

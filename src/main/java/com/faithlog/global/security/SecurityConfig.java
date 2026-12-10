@@ -39,7 +39,10 @@ public class SecurityConfig {
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.exceptionHandling(exception -> exception.authenticationEntryPoint(restAuthenticationEntryPoint))
 			.authorizeHttpRequests(auth -> auth
-				.requestMatchers(paths.matcher(HttpMethod.GET, "/api/v1/health")).permitAll()
+				.requestMatchers(
+					paths.matcher(HttpMethod.GET, "/api/v1/health"),
+					paths.matcher(HttpMethod.GET, "/api/v1/app/update-policy")
+				).permitAll()
 				.requestMatchers(
 					paths.matcher(HttpMethod.POST, "/api/v1/auth/signup"),
 					paths.matcher(HttpMethod.POST, "/api/v1/auth/login"),
