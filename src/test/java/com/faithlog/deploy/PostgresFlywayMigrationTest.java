@@ -80,7 +80,13 @@ class PostgresFlywayMigrationTest {
 		);
 		assertYearlyRecapSecurityAndIntegrity(jdbcUrl, username, password);
 		assertSixYearlyRecapQueriesShareOnePostgresSnapshot(jdbcUrl, username, password);
-		assertThat(flyway.info().current().getVersion()).isEqualTo(MigrationVersion.fromVersion("55"));
+		assertThat(flyway.info().current().getVersion()).isEqualTo(MigrationVersion.fromVersion("56"));
+		assertThat(queryText(jdbcUrl, username, password,
+			"select name || ':' || species_name || ':' || rarity from companion_designs where design_id='legendary-cat:unique'"))
+			.isEqualTo("이로이:이로이:LEGENDARY");
+		assertThat(queryText(jdbcUrl, username, password,
+			"select weight::text from companion_pool_entries where pool_version='standard-v4' and design_id='legendary-cat:unique'"))
+			.isEqualTo("3900000");
 		assertTableExists(jdbcUrl, username, password, "bible_quiz_attempts");
 		assertTableExists(jdbcUrl, username, password, "bible_quiz_items");
 		assertConstraintValidated(jdbcUrl, username, password, "calendar_daily_rewards", "ck_calendar_reward_claim");
